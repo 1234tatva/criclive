@@ -908,7 +908,14 @@ window.CRIC_ADMIN_PASSWORD = "2590";
   };
   function getPlayerProfile(name) {
     var key = String(name || "").trim().toLowerCase();
-    return PLAYER_PROFILES[key] || null;
+    var ext = (typeof window !== "undefined" && window.CRIC_PLAYER_PROFILES) || null;
+    return (ext && ext[key]) || PLAYER_PROFILES[key] || null;
+  }
+
+  function resolveTeamLogo(teamId, fallback) {
+    var ext = (typeof window !== "undefined" && window.CRIC_TEAM_LOGOS) || null;
+    if (ext && teamId && ext[teamId]) return ext[teamId];
+    return fallback || "";
   }
 
   function getPlayerAvatarSvg(name) {
@@ -1234,6 +1241,19 @@ window.CRIC_ADMIN_PASSWORD = "2590";
     };
   }
 
+  function hydrateTeams(teams) {
+    return (teams || []).map(function (t) {
+      if (!t) return t;
+      var logo = resolveTeamLogo(t.id, t.logo);
+      var extSquads = (typeof window !== "undefined" && window.CRIC_TEAM_SQUADS) || null;
+      var players = Array.isArray(t.players) ? t.players : [];
+      if (!players.length && extSquads && extSquads[t.id]) {
+        players = makePlayers(t.code ? t.code.toLowerCase() : t.id, extSquads[t.id]);
+      }
+      return Object.assign({}, t, { logo: logo, players: players });
+    });
+  }
+
   function normalizeStore(raw) {
     if (!raw || typeof raw !== "object") return createMultiSeedStore();
     if (Array.isArray(raw.tournaments) && raw.tournaments.length > 0) {
@@ -1250,7 +1270,7 @@ window.CRIC_ADMIN_PASSWORD = "2590";
             groupAName: "GROUP A",
             groupBName: "GROUP B"
           }, tr.tournament || {}),
-          teams: Array.isArray(tr.teams) ? tr.teams : [],
+          teams: hydrateTeams(Array.isArray(tr.teams) ? tr.teams : []),
           matches: Array.isArray(tr.matches) ? tr.matches : []
         };
       });
@@ -1262,7 +1282,7 @@ window.CRIC_ADMIN_PASSWORD = "2590";
       };
     }
     if (raw.tournament && Array.isArray(raw.teams) && Array.isArray(raw.matches)) {
-      var single = Object.assign({ id: raw.id || "tr_mdl", version: 3 }, raw);
+      var single = Object.assign({ id: raw.id || "tr_mdl", version: 3 }, raw, { teams: hydrateTeams(raw.teams) });
       return {
         version: 3,
         updatedAt: raw.updatedAt || Date.now(),

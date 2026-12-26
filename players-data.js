@@ -1,0 +1,146 @@
+/* CricLive — All 100 Players & Team Squad Allocations (Malad Diamond League) */
+
+window.CRIC_TEAM_SQUADS = {
+  "t_crestora": [
+    "Jay Sangani", "Ravibhai zombalia", "Nikhil shah", "Bhavin Ratadia", "Girish oza",
+    "Nitin S Doshi", "Mukesh patel", "Darshit Sangani", "CHIRAG SHAH", "Harsh Shah"
+  ],
+  "t_premiere": [
+    "Pratik Shah", "Jimi Shah", "Nitin patel", "Dhruvil doshi", "Akshay roliya",
+    "Dehil shah", "Mokshesh Mujpura", "Raju Salvi", "Rajendra Hasmukhlal Shah", "DEVANG"
+  ],
+  "t_hktitans": [
+    "KARAN VASTUPAL MANIYAR", "Bhavya Shah", "Deep doshi", "Priyanksh shah", "Jeet Sanghavi",
+    "Hardik Sheth", "Kenil", "Anand Thakkar", "Sambhav shah", "Manish Matler"
+  ],
+  "t_laxmi": [
+    "Heth", "Divya fofani", "Rishaab Khandelwal", "Mohit doshi", "Nirved",
+    "Harshil", "Amit shah", "Hemal Rathod", "Meet Sanghavi", "Jash Fofani"
+  ],
+  "t_chaudhary": [
+    "Sanju Chaudhary", "Smit pethani", "Priyank", "Gaurav shah", "Saiyam",
+    "Mukesh A Chaudhary", "Mann Chaudhary", "Prakash Chaudhary", "Viral Patel", "Shailesh patel"
+  ],
+  "t_prerna": [
+    "Ruchit Shah", "Jainam Shah", "Kevin Sanghavi", "Aarya Sangani", "Rakesh patel",
+    "Abhishek unjha", "Mahendra jain", "Prashant patil", "Pranav shah", "Vir mujpura"
+  ],
+  "t_vnd": [
+    "Malav Pethani", "Jitubhai Chaudhary", "Sanjay Thakkar", "Pratham Ashok Thakkar", "Nikesh shah",
+    "Rahul shah", "Vipul pethani", "Amit rathod", "Nirav Shah", "Smit Thakkar"
+  ],
+  "t_nishka": [
+    "Nirav shah", "Sunny shah", "Kushal Shah", "Darshan shah", "Bhavik Sheth",
+    "Smit vora", "Tatva shah", "Bhavin M Shah", "Saurin shah", "Jigar mehta"
+  ],
+  "t_sanghvi": [
+    "Karan sanghavi", "Paraskumar rolia", "Kayvann rolia", "Rohan shah", "Jigar",
+    "Purva shah", "Kumar Patel", "AMIT SANGHAVI", "Vishal shah", "Hetal parekh"
+  ],
+  "t_jj": [
+    "Moksh Rajesh shah", "Ankit Patrl", "Parva roliya", "KAVAN MODI", "Dikshit",
+    "Jeet Fofani", "Sagar shah", "JAS ABHAY FOFANI", "Yatin popat", "Brijesh Shah"
+  ]
+};
+window.CRIC_PLAYER_PROFILES = {
+    'aarya sangani': { age: 19, role: 'BATSMAN', hand: 'Left Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1lwDjNioQBWNjNeTZQzb9d5SUq4BGsoYt&sz=w400' },
+    'abhishek unjha': { age: 44, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1mQtimUJXJ0C2mpCrCx-Nd0YPBvmDeWFY&sz=w400' },
+    'akshay roliya': { age: 31, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Left-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1nUktVh-nU7seJQSw6uK15OC2hU3-oUKP&sz=w400' },
+    'amit rathod': { age: 40, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=15ZkCmtqyg7WbeUruFsZQ4HcFrFsw41Sd&sz=w400' },
+    'amit sanghavi': { age: 44, role: 'ALL-ROUNDER', hand: 'Left Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1EkdhtHcTn13ZHqrRKhxVE71u_1EFDzk5&sz=w400' },
+    'amit shah': { age: 43, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Left-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1X4iJ41RIy2-3DP_dvyG09nXRHEb1zDxF&sz=w400' },
+    'anand thakkar': { age: 51, role: 'ALL-ROUNDER', hand: 'Left Handed', bowl: 'Left-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1Fz___hzZCPIZfNF1cjKtVEw2jR37XFkU&sz=w400' },
+    'anand thakkar': { age: 51, role: 'ALL-ROUNDER', hand: 'Left Handed', bowl: 'Left-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1vsod19CEluW7YCFOl86PfEFuLKaeY4um&sz=w400' },
+    'ankit patrl': { age: 35, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1LpwRhVx1Fwt9Uoagt24Tb8kVeJArFFWB&sz=w400' },
+    'bhavin m shah': { age: 44, role: 'ALL-ROUNDER', hand: 'Left Handed', bowl: 'Left-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1XMs1ss10P9lJYaCN5Wo1y4dWfY8IJW2b&sz=w400' },
+    'bhavin ratadia': { age: 40, role: 'BATSMAN', hand: 'Right Handed', bowl: 'Left-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1ZDrWECThB2VphbZv7tNXSt_qJuzVjNye&sz=w400' },
+    'bhavya shah': { age: 26, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1ywOlLMht1bZb1v5gXxtvcrkVmXSILFJN&sz=w400' },
+    'brijesh shah': { age: 50, role: 'BOWLER', hand: 'Left Handed', bowl: 'Left-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=19z3krq-DwSzCn9vSYBVyuHxsioOiSUCt&sz=w400' },
+    'chirag shah': { age: 43, role: 'BATSMAN', hand: 'Right Handed', bowl: 'Left-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1IpwZM0cBfrDsbjwhC4A7Jt8zr5YlH1ZH&sz=w400' },
+    'darshan shah': { age: 37, role: 'BOWLER', hand: 'Left Handed', bowl: 'Left-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1PjzK2fExsuiWlUYGemgN_Fq93AWCMc7O&sz=w400' },
+    'darshit sangani': { age: 24, role: 'BATSMAN', hand: 'Left Handed', bowl: 'Left-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1CGZfI8ONSlicms_rE4MWhQaCccyYkQb0&sz=w400' },
+    'deep doshi': { age: 23, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1lo4vp6MnVOMcjU4S0iCiuwgSYmiynwd5&sz=w400' },
+    'dehil shah': { age: 35, role: 'BATSMAN', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1L_j6T_rmn8Gw1V3xfk3ln6MuAuFPZG1R&sz=w400' },
+    'devang': { age: 44, role: 'BOWLER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1-QeGi_hq3_86JnuYAu8suJWvNi_6R2NO&sz=w400' },
+    'dhruvil doshi': { age: 32, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1QJqfkAxhqyUR4DGUmRApLo-yWzTEIdSH&sz=w400' },
+    'dikshit': { age: 27, role: 'BATSMAN', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=19b-0y4wy6GTUEtLXUjyrjUNNu_5RsYSb&sz=w400' },
+    'divya fofani': { age: 18, role: 'ALL-ROUNDER', hand: 'Left Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1qRmBQl5dls-ZP8-oUWyoPVD_rFX23aJw&sz=w400' },
+    'gaurav shah': { age: 46, role: 'BOWLER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1OvatGRWapsZtzLtfmvJkQx3ynFG2Ivs-&sz=w400' },
+    'girish oza': { age: 39, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1tAvkm5bJKTtunpBxg-3PqZ14C08h8cxn&sz=w400' },
+    'hardik sheth': { age: 37, role: 'BATSMAN', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1gxOCxwYsqMwuwb5vpaTjPwkjM1nMYkoV&sz=w400' },
+    'harsh shah': { age: 39, role: 'ALL-ROUNDER', hand: 'Left Handed', bowl: 'Left-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=195sjltfNjKWMUL5TqT5qsBtalLy-p7ob&sz=w400' },
+    'harshil': { age: 26, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Left-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=16YVcY-QTU42rQ-5PDQvdcUX0T47jWc5I&sz=w400' },
+    'harshit sheth': { age: 23, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1hUe6OJoR7RHZeMBa5vsZ-9iB6zWxkm8q&sz=w400' },
+    'hemal rathod': { age: 42, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1cUEiCUv-SqrFb5p_Yffa2LiZe9wRp7RV&sz=w400' },
+    'hetal parekh': { age: 46, role: 'BATSMAN', hand: 'Left Handed', bowl: 'Left-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=10k38aCurRUmigPnIOy-aJ_I7iS5fy6QP&sz=w400' },
+    'heth': { age: 25, role: 'ALL-ROUNDER', hand: 'Left Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1Ohr4rxkESaJg5faeZPPQHv9Y2_FfOAs_&sz=w400' },
+    'jainam shah': { age: 25, role: 'BATSMAN', hand: 'Right Handed', bowl: 'Left-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1-ELvt5f1SFeeHtR-oqM-7mx3Vf3Wclkl&sz=w400' },
+    'jas abhay fofani': { age: 24, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1xb4A85FK5NGjubgKteR4sYUg7GcXsd_q&sz=w400' },
+    'jash fofani': { age: 19, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1awcyvufj2qerLKJZZ8vZ4mltpijRBFbe&sz=w400' },
+    'jay sangani': { age: 29, role: 'ALL-ROUNDER', hand: 'Left Handed', bowl: 'Left-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1nb46VApMp2FlYkfoiR_CycR513auwPlu&sz=w400' },
+    'jeet fofani': { age: 26, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1QVp4uhWf5mWUB48LOaPrMC5Cwmma-1JH&sz=w400' },
+    'jeet sanghavi': { age: 24, role: 'BATSMAN', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1azcnFYNqNP0lqgaNy4zdiKBlJf9e9yV4&sz=w400' },
+    'jigar': { age: 39, role: 'BOWLER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1iA4ktf0JVQCsQW5BotbmbCHunwBTrJ1e&sz=w400' },
+    'jigar mehta': { age: 46, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1MlQMeU2Bt2Sb3p99Uab8X77I8Ixbk6YS&sz=w400' },
+    'jimi shah': { age: 39, role: 'BATSMAN', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1u157VwT9_PDBpQwvYvK0qzGLefu24QCT&sz=w400' },
+    'jitubhai chaudhary': { age: 45, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1Ih8fwdxL0DKj-7A1P-_yH9BFG4GSOHY9&sz=w400' },
+    'karan sanghavi': { age: 32, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1pFTkfpXPpPQTEiHnTl4U2iXA7em2eWhY&sz=w400' },
+    'karan vastupal maniyar': { age: 27, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1RTg891WdNh5Q8sn5ygw_BmTPcO2Y-Q1w&sz=w400' },
+    'kavan modi': { age: 25, role: 'BATSMAN', hand: 'Left Handed', bowl: 'Left-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1lqUZfzN7vj4-lEOlxyg86N2G_f2HZxeX&sz=w400' },
+    'kayvann rolia': { age: 21, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1n-GNYAv9xVH2crzDdVjBaBQmdZmBsCiQ&sz=w400' },
+    'kenil': { age: 34, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1tSJRQuznZGkxMRhpXdkWRaYAmyBEPn17&sz=w400' },
+    'kevin sanghavi': { age: 30, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1I9phjCgKoL-xhZncT-pr5JCo1jQzLNte&sz=w400' },
+    'kushal shah': { age: 23, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1r26kriU5WXjUV-LNz2UmfnV4qABjZ3JP&sz=w400' },
+    'mahendra jain': { age: 43, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1JR4PsNfqvFyP1velPj0TRlIYGJ_9DkDz&sz=w400' },
+    'mahesh patel': { age: 37, role: 'BATSMAN', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1hT18UIZemuJqV0OIPPYRA82odEiyKmi8&sz=w400' },
+    'malav pethani': { age: 23, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1xyZCBD5GCasrt1GkivqHWYv-ETaf3SAp&sz=w400' },
+    'mann chaudhary': { age: 19, role: 'ALL-ROUNDER', hand: 'Left Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1UyfujL0H08zEWjorSuQBbgCM2l0eNd9P&sz=w400' },
+    'manthan sheth': { age: 18, role: 'BATSMAN', hand: 'Left Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=10qroDv8wLNPOEJFXEuVa7MgvVHjtBY-9&sz=w400' },
+    'meet sanghavi': { age: 27, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1sw8wqcP--Tu7_qOkiwCrxnt7JlUUlaz0&sz=w400' },
+    'mohit doshi': { age: 38, role: 'BATSMAN', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1eLFX7lTypGVlElBATpo5nldUvvv9ZJ3W&sz=w400' },
+    'moksh rajesh shah': { age: 28, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1RKbxbux1UGhMxBKb_KPF_rIGc6iaOUDo&sz=w400' },
+    'mokshesh mujpura': { age: 18, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1ehnbGewEDPYNiJs-XBHCXRDs8kAJLMVT&sz=w400' },
+    'mukesh a chaudhary': { age: 36, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1gngElJR7FJeV4AAkFBz2K2K-vmU_5v2Y&sz=w400' },
+    'mukesh patel': { age: 39, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1pqOw-Sn36QjbhMS-QL9zhNqD4TOGKs4D&sz=w400' },
+    'nikesh shah': { age: 43, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1b2_cRLDYIE28lYjcuccFmyNJgBMKtcgJ&sz=w400' },
+    'nikhil shah': { age: 32, role: 'BATSMAN', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1vxL-tEjgdbCZx4jMXoPRs5j09pvDYXxX&sz=w400' },
+    'nirav shah': { age: 37, role: 'ALL-ROUNDER', hand: 'Left Handed', bowl: 'Left-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1P1X2AZSnUPrDdZF7MNX91bhJ8upzeyBy&sz=w400' },
+    'nirved': { age: 32, role: 'ALL-ROUNDER', hand: 'Left Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1Su0zDFBnFZmSRvMnCXetjehyXEPWYufF&sz=w400' },
+    'nirved (2)': { age: 32, role: 'ALL-ROUNDER', hand: 'Left Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1BI9W-U5YnVzVMutnbBVdmu13VaBemIDL&sz=w400' },
+    'nitin patel': { age: 40, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1QkPPKiRuAlVIYUYiBhNdSAwMIyGMFrrE&sz=w400' },
+    'nitin s doshi': { age: 45, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1f3y4c4HL9ra2PVmov7B9KAwxEBGZSXqc&sz=w400' },
+    'paraskumar rolia': { age: 21, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1tvgcpSz9z5R8mW91mcC_Sln0Q_WIu0Kp&sz=w400' },
+    'parva roliya': { age: 21, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1RJiu9RmRm1Es--N2j5oCgJwqda_E6MA3&sz=w400' },
+    'prakash chaudhary': { age: 40, role: 'BOWLER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1g1_ngt_954nIBlX1NUr4JNQHu7yjGiHG&sz=w400' },
+    'pranav shah': { age: 56, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1z4bTwil2JODrk7UIhCAjh4ZdJGyJBnRT&sz=w400' },
+    'prashant patil': { age: 48, role: 'BOWLER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1tar0PxiiMLKsJ7jIB7h5j6h4fhg3Qdwp&sz=w400' },
+    'pratham ashok thakkar': { age: 24, role: 'ALL-ROUNDER', hand: 'Left Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1W1PM1_aYBQciEKyJCPpRAGmpJkvIH_6F&sz=w400' },
+    'pratik shah': { age: 35, role: 'ALL-ROUNDER', hand: 'Left Handed', bowl: 'Left-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1AuzXTP-0BD5gr9mL9lBV9s7EJBAGjGN6&sz=w400' },
+    'priyank': { age: 34, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1Lf3L8UKHvzEaVSAutmOgQBuHxiqO0Xds&sz=w400' },
+    'priyanksh shah': { age: 21, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1btP84numGAjaSzKWZSh7FLKFia61Unqh&sz=w400' },
+    'purva shah': { age: 30, role: 'ALL-ROUNDER', hand: 'Left Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1fp0FDkA8i1RlOryNHXjeqwyS4_8jJPEX&sz=w400' },
+    'rahul shah': { age: 37, role: 'BATSMAN', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1X4df-lTcCK-P0nUhhfID6Pw0wk6B7uHd&sz=w400' },
+    'rajendra hasmukhlal shah': { age: 56, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1yxI_-IjQlH5PtTOgABw80qgdZM0d9Ykh&sz=w400' },
+    'raju salvi': { age: 46, role: 'ALL-ROUNDER', hand: 'Left Handed', bowl: 'Left-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1NNq4vC-1V7xUSNi4NkQyARmYSdT4_mdA&sz=w400' },
+    'rakesh patel': { age: 41, role: 'BOWLER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1sK_XrCj3E66r_cGwhFoB7ZgLIgHv8Ugf&sz=w400' },
+    'ravibhai zombalia': { age: 51, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1L4aGRiUNQLUCk_rA8Z6YCy0U_uPK80co&sz=w400' },
+    'rishaab khandelwal': { age: 28, role: 'ALL-ROUNDER', hand: 'Left Handed', bowl: 'Left-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=18g7Qh0VDvmL5thb2labmYMbUSoh3HlQH&sz=w400' },
+    'rohan shah': { age: 37, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1WeIpx3WheeZnxD8bf807RnH1Mf6YbDOD&sz=w400' },
+    'sagar shah': { age: 26, role: 'ALL-ROUNDER', hand: 'Left Handed', bowl: 'Left-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1GM8Rm7YW5XDSjj47qc4uVOCA65p-byOI&sz=w400' },
+    'saiyam': { age: 28, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1jsM3Zm6Kv88UOgByEM7Pa5ysTFaPilaE&sz=w400' },
+    'sambhav shah': { age: 41, role: 'BATSMAN', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1yqmqmEUJMNqmWqp7_dOvNcP3TpIiRXo6&sz=w400' },
+    'sanju chaudhary': { age: 38, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1u1a8-gcWzIzYkQgCrN6nyBUc3paeS935&sz=w400' },
+    'saurin shah': { age: 38, role: 'BATSMAN', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1t2InTRzrqKfDmjTr3trhBvBMmZw2vjfe&sz=w400' },
+    'shailesh patel': { age: 40, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1OkfThA_Huool62hZ9v1UrKRct1zhMIUf&sz=w400' },
+    'smit pethani': { age: 21, role: 'BATSMAN', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1GA1BTPgp2R0vABhbeuOnv9Itz_dl7XFv&sz=w400' },
+    'smit thakkar': { age: 27, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1Iz1pCM178zwc0lJ0ih0KpqnX8h0EHrrt&sz=w400' },
+    'smit vora': { age: 24, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1KKNjNefjXPP42NQovNAndP2rW7et7r0F&sz=w400' },
+    'sunny shah': { age: 40, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1omBC1ooZFZPwckJNMXbGMSfmLUKn-EJq&sz=w400' },
+    'tatva shah': { age: 16, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1FHcOqN1Y7yqXYL4-tTk241pgnH6g3obW&sz=w400' },
+    'vipul pethani': { age: 51, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1dFXF1oIZ4UvDIcZ8wr9e1zl1ec_wseZO&sz=w400' },
+    'vir mujpura': { age: 23, role: 'BATSMAN', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1DYVW-kK0hOwyYXoxvqCKhr2FYfAo9p8Q&sz=w400' },
+    'viral patel': { age: 46, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1FvGqpLES4sSoIcsjVSwIfSgIYETtbB0l&sz=w400' },
+    'vishal shah': { age: 40, role: 'BATSMAN', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1yG_ZDonL05MO6kBGPnwbymPO7-R1imWj&sz=w400' },
+    'yatin popat': { age: 58, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1sE9FJ8DastPbGsm1mYTbBwQ0DYdrxOVh&sz=w400' },
+    'yug sanghavi': { age: 20, role: 'ALL-ROUNDER', hand: 'Right Handed', bowl: 'Right-Arm Medium', photo: 'https://drive.google.com/thumbnail?id=1hXkvccJO610b7R4XACIBAzjxf0G9hmv1&sz=w400' }
+  };
