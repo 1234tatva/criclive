@@ -134,28 +134,53 @@ window.CRIC_ADMIN_PASSWORD = "2590";
     }
   }
 
+  var ALL_GROUP_KEYS = ["A", "B", "C", "D", "E", "F", "G", "H"];
+
   function getTournamentRules(state) {
     var r = (state && state.tournament && state.tournament.rules) || {};
-    var pbNum = Math.min(6, Math.max(1, Number(r.powerBallNumber) || 3));
+    var pbArr = [];
+    if (Array.isArray(r.powerBallNumbers)) {
+      r.powerBallNumbers.forEach(function (n) {
+        var v = Math.floor(Number(n));
+        if (v >= 1 && v <= 6 && pbArr.indexOf(v) === -1) pbArr.push(v);
+      });
+      pbArr.sort(function (a, b) { return a - b; });
+    } else if (r.powerBallNumber !== undefined && r.powerBallNumber !== null) {
+      var single = Math.min(6, Math.max(1, Math.floor(Number(r.powerBallNumber) || 3)));
+      pbArr = [single];
+    } else {
+      pbArr = [3];
+    }
     var pbMult = Math.max(1, Number(r.powerBallMultiplier) || 2);
     var pbPen = Math.max(0, r.powerBallWicketPenalty !== undefined ? Number(r.powerBallWicketPenalty) : 5);
-    var qCount = Math.max(1, Number(r.qualifyCount) || 3);
+    var useGroups = r.useGroups !== false;
+    var gCount = useGroups ? Math.min(8, Math.max(2, Math.floor(Number(r.groupCount) || 2))) : 1;
+    var qCount = Math.max(1, Math.floor(Number(r.qualifyCount) || 3));
     return {
-      powerBallEnabled: r.powerBallEnabled !== false,
-      powerBallNumber: pbNum,
+      powerBallEnabled: r.powerBallEnabled !== false && pbArr.length > 0,
+      powerBallNumbers: pbArr,
+      powerBallNumber: pbArr[0] || 3,
       powerBallMultiplier: pbMult,
       powerBallWicketPenalty: pbPen,
-      useGroups: r.useGroups !== false,
+      useGroups: useGroups,
+      groupCount: gCount,
       qualifyEnabled: r.qualifyEnabled !== false,
       qualifyCount: qCount,
       showPlayerImages: r.showPlayerImages !== false
     };
   }
 
+  function getGroupKeys(state) {
+    var rules = getTournamentRules(state);
+    if (!rules.useGroups) return ["A"];
+    return ALL_GROUP_KEYS.slice(0, rules.groupCount);
+  }
+
   function isPowerBallDelivery(ball, legalBallsBefore, state) {
     var rules = getTournamentRules(state);
     if (!rules.powerBallEnabled) return false;
-    if ((legalBallsBefore % 6) !== (rules.powerBallNumber - 1)) return false;
+    var ballInOver = (legalBallsBefore % 6) + 1;
+    if (rules.powerBallNumbers.indexOf(ballInOver) === -1) return false;
     if (ball && ball.extraType === "other" && !ball.isLegal) return false;
     return true;
   }
@@ -680,10 +705,13 @@ window.CRIC_ADMIN_PASSWORD = "2590";
     var winPts = Number(state.tournament.pointsPerWin) || 2;
     var rows = {};
 
+    var groupKeys = getGroupKeys(state);
     (state.teams || []).forEach(function (team) {
+      var gk = (team.group && ALL_GROUP_KEYS.indexOf(team.group) !== -1) ? team.group : "A";
+      if (groupKeys.indexOf(gk) === -1) gk = "A";
       rows[team.id] = {
         team: team,
-        group: team.group === "B" ? "B" : "A",
+        group: gk,
         p: 0, w: 0, l: 0, nr: 0, pts: 0,
         runsFor: 0, oversFor: 0,
         runsAgainst: 0, oversAgainst: 0,
@@ -777,9 +805,8 @@ window.CRIC_ADMIN_PASSWORD = "2590";
     }
 
     var rules = getTournamentRules(state);
+    var gNames = getGroupNames(state);
     var all = Object.keys(rows).map(function (id) { return rows[id]; });
-    var grpA = sortGroup(all.filter(function (r) { return r.group === "A"; }));
-    var grpB = sortGroup(all.filter(function (r) { return r.group === "B"; }));
     var overall = sortGroup(all.slice());
 
     var leagueTotal = leagueMatches.length;
@@ -787,51 +814,51 @@ window.CRIC_ADMIN_PASSWORD = "2590";
     var allLeagueDone = leagueTotal > 0 && leagueCompleted === leagueTotal;
     var qCount = rules.qualifyCount;
 
-    var grpAMatches = leagueMatches.filter(function (m) {
-      var t1 = rows[m.team1Id]; var t2 = rows[m.team2Id];
-      return (t1 && t1.group === "A") || (t2 && t2.group === "A");
-    });
-    var grpBMatches = leagueMatches.filter(function (m) {
-      var t1 = rows[m.team1Id]; var t2 = rows[m.team2Id];
-      return (t1 && t1.group === "B") || (t2 && t2.group === "B");
-    });
-
-    var groupADone = allLeagueDone || (grpAMatches.length > 0 && grpAMatches.every(function (m) { return m.status === "completed"; }));
-    var groupBDone = allLeagueDone || (grpBMatches.length > 0 && grpBMatches.every(function (m) { return m.status === "completed"; }));
-
-    if (rules.qualifyEnabled) {
-      if (rules.useGroups) {
-        grpA.forEach(function (r, idx) {
-          if (groupADone) {
-            if (idx < qCount) r.qualified = true;
-            else r.eliminated = true;
-          }
-        });
-        grpB.forEach(function (r, idx) {
-          if (groupBDone) {
-            if (idx < qCount) r.qualified = true;
-            else r.eliminated = true;
-          }
-        });
-      } else {
-        overall.forEach(function (r, idx) {
-          if (allLeagueDone) {
-            if (idx < qCount) r.qualified = true;
-            else r.eliminated = true;
-          }
+    var groupsOut = groupKeys.map(function (gk) {
+      var gRows = sortGroup(all.filter(function (r) { return r.group === gk; }));
+      var gMatches = leagueMatches.filter(function (m) {
+        var t1 = rows[m.team1Id]; var t2 = rows[m.team2Id];
+        return (t1 && t1.group === gk) || (t2 && t2.group === gk);
+      });
+      var gDone = allLeagueDone || (gMatches.length > 0 && gMatches.every(function (m) { return m.status === "completed"; }));
+      if (rules.qualifyEnabled && rules.useGroups && gDone) {
+        gRows.forEach(function (r, idx) {
+          if (idx < qCount) r.qualified = true;
+          else r.eliminated = true;
         });
       }
+      return {
+        key: gk,
+        label: gNames[gk] || ("GROUP " + gk),
+        rows: gRows,
+        done: gDone
+      };
+    });
+
+    if (rules.qualifyEnabled && !rules.useGroups && allLeagueDone) {
+      overall.forEach(function (r, idx) {
+        if (idx < qCount) r.qualified = true;
+        else r.eliminated = true;
+      });
     }
+
+    var grpA = (groupsOut[0] && groupsOut[0].rows) || [];
+    var grpB = (groupsOut[1] && groupsOut[1].rows) || [];
+    var groupADone = groupsOut[0] ? groupsOut[0].done : allLeagueDone;
+    var groupBDone = groupsOut[1] ? groupsOut[1].done : allLeagueDone;
 
     return {
       A: grpA,
       B: grpB,
       all: overall,
+      groups: groupsOut,
       useGroups: rules.useGroups,
+      groupCount: rules.groupCount,
       qualification: {
         enabled: rules.qualifyEnabled,
         count: qCount,
         useGroups: rules.useGroups,
+        groupCount: rules.groupCount,
         leagueTotal: leagueTotal,
         leagueCompleted: leagueCompleted,
         allLeagueDone: allLeagueDone,
@@ -1251,10 +1278,12 @@ window.CRIC_ADMIN_PASSWORD = "2590";
         adminPassword: "2590",
         rules: {
           powerBallEnabled: true,
+          powerBallNumbers: [3],
           powerBallNumber: 3,
           powerBallMultiplier: 2,
           powerBallWicketPenalty: 5,
           useGroups: true,
+          groupCount: 2,
           qualifyEnabled: true,
           qualifyCount: 3,
           showPlayerImages: true
@@ -1268,13 +1297,18 @@ window.CRIC_ADMIN_PASSWORD = "2590";
   function createEmptyState(name, opts) {
     var o = opts || {};
     var ro = o.rules || {};
+    var pbArr = Array.isArray(ro.powerBallNumbers) && ro.powerBallNumbers.length
+      ? ro.powerBallNumbers.map(function (n) { return Math.min(6, Math.max(1, Math.floor(Number(n)))); }).filter(function (v, i, a) { return a.indexOf(v) === i; }).sort(function (a, b) { return a - b; })
+      : [Math.min(6, Math.max(1, Number(ro.powerBallNumber) || 3))];
+    var useGroups = ro.useGroups !== false;
+    var gCount = useGroups ? Math.min(8, Math.max(2, Math.floor(Number(ro.groupCount) || 2))) : 1;
     return {
       id: o.id || uid("tr"),
       version: 3,
       updatedAt: Date.now(),
       tournament: {
         name: name || "New Cricket Tournament",
-        subtitle: o.subtitle || (ro.useGroups === false ? "Single Points Table" : "Group A & Group B"),
+        subtitle: o.subtitle || (useGroups ? (gCount + " Groups") : "Single Points Table"),
         defaultOvers: Number(o.defaultOvers) || 6,
         pointsPerWin: Number(o.pointsPerWin) || 2,
         groupAName: o.groupAName || "GROUP A",
@@ -1282,10 +1316,12 @@ window.CRIC_ADMIN_PASSWORD = "2590";
         adminPassword: String(o.adminPassword || "2590"),
         rules: {
           powerBallEnabled: ro.powerBallEnabled !== false,
-          powerBallNumber: Math.min(6, Math.max(1, Number(ro.powerBallNumber) || 3)),
+          powerBallNumbers: pbArr,
+          powerBallNumber: pbArr[0] || 3,
           powerBallMultiplier: Math.max(1, Number(ro.powerBallMultiplier) || 2),
           powerBallWicketPenalty: Math.max(0, ro.powerBallWicketPenalty !== undefined ? Number(ro.powerBallWicketPenalty) : 5),
-          useGroups: ro.useGroups !== false,
+          useGroups: useGroups,
+          groupCount: gCount,
           qualifyEnabled: ro.qualifyEnabled !== false,
           qualifyCount: Math.max(1, Number(ro.qualifyCount) || 3),
           showPlayerImages: ro.showPlayerImages !== false
@@ -1341,10 +1377,12 @@ window.CRIC_ADMIN_PASSWORD = "2590";
             adminPassword: "2590",
             rules: {
               powerBallEnabled: true,
+              powerBallNumbers: [3],
               powerBallNumber: 3,
               powerBallMultiplier: 2,
               powerBallWicketPenalty: 5,
               useGroups: true,
+              groupCount: 2,
               qualifyEnabled: true,
               qualifyCount: 3,
               showPlayerImages: true
@@ -1541,15 +1579,20 @@ window.CRIC_ADMIN_PASSWORD = "2590";
 
   function getGroupNames(state) {
     var t = (state && state.tournament) || {};
-    return {
-      A: (t.groupAName && String(t.groupAName).trim()) || "GROUP A",
-      B: (t.groupBName && String(t.groupBName).trim()) || "GROUP B"
-    };
+    var custom = (t.groupNames && typeof t.groupNames === "object") ? t.groupNames : {};
+    var out = {};
+    ALL_GROUP_KEYS.forEach(function (k) {
+      if (k === "A") out[k] = (t.groupAName && String(t.groupAName).trim()) || custom.A || "GROUP A";
+      else if (k === "B") out[k] = (t.groupBName && String(t.groupBName).trim()) || custom.B || "GROUP B";
+      else out[k] = (custom[k] && String(custom[k]).trim()) || ("GROUP " + k);
+    });
+    return out;
   }
 
   window.CricEngine = {
     uid: uid,
     getGroupNames: getGroupNames,
+    getGroupKeys: getGroupKeys,
     getTournamentRules: getTournamentRules,
     getPlayerProfile: getPlayerProfile,
     getPlayerAvatarSvg: getPlayerAvatarSvg,

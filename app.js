@@ -1117,7 +1117,7 @@
       if (nonStriker && !nonStriker.isOut) batterText.push(esc(nonStriker.name) + " " + nonStriker.runs + "(" + nonStriker.balls + ")");
 
       var pbRules = E.getTournamentRules(ui.state);
-      var isNextPower = pbRules.powerBallEnabled && curSummary.legalBalls % 6 === (pbRules.powerBallNumber - 1) && curSummary.legalBalls < (Number(match.overs) || 6) * 6;
+      var isNextPower = E.isPowerBallDelivery(null, curSummary.legalBalls, ui.state) && curSummary.legalBalls < (Number(match.overs) || 6) * 6;
       liveMini =
         '<div class="match-live-strip">' +
         '<div class="match-crease-mini">' +
@@ -1446,7 +1446,7 @@
       '<div class="card">' +
       innTabs +
       '<div class="scorecard-team-banner">' +
-      '<span class="sc-team-title" style="display:inline-flex;align-items:center;gap:10px;">' + teamChip(batTeam, "banner") + esc(batTeam ? batTeam.name : "Batting Team") + (function () { var r = E.getTournamentRules(ui.state); return isLiveInn && r.powerBallEnabled && sc.legalBalls % 6 === (r.powerBallNumber - 1) ? ' <span class="power-ball-chip">⚡ Power Ball ×' + r.powerBallMultiplier + "</span>" : ""; })() + "</span>" +
+      '<span class="sc-team-title" style="display:inline-flex;align-items:center;gap:10px;">' + teamChip(batTeam, "banner") + esc(batTeam ? batTeam.name : "Batting Team") + (function () { var r = E.getTournamentRules(ui.state); return isLiveInn && E.isPowerBallDelivery(null, sc.legalBalls, ui.state) ? ' <span class="power-ball-chip">⚡ Power Ball ×' + r.powerBallMultiplier + "</span>" : ""; })() + "</span>" +
       '<span class="sc-team-score">' + sc.runs + "-" + sc.wickets + " (" + sc.oversText + ")</span>" +
       "</div>" +
       '<div class="table-scroll"><table class="sc-table">' +
@@ -1713,7 +1713,7 @@
     }
 
     var tableHtml = rules.useGroups
-      ? renderGroup(gNames.A || "GROUP A", tables.A) + renderGroup(gNames.B || "GROUP B", tables.B)
+      ? (tables.groups || []).map(function (g) { return renderGroup(g.label, g.rows); }).join("")
       : renderGroup("POINTS TABLE", tables.all || tables.A);
 
     container.innerHTML =
@@ -1940,7 +1940,7 @@
     }
 
     var pbRules = E.getTournamentRules(ui.state);
-    var isPowerBallNext = !inningsEnded && pbRules.powerBallEnabled && (sc.legalBalls % 6 === (pbRules.powerBallNumber - 1));
+    var isPowerBallNext = !inningsEnded && E.isPowerBallDelivery(null, sc.legalBalls, ui.state);
     if (isPowerBallNext) {
       var pbBallRef = E.formatBallNumber(sc.legalBalls);
       var pbPenText = pbRules.powerBallWicketPenalty > 0
@@ -3115,7 +3115,9 @@
       '<div style="padding:14px;"><form id="newTeamForm" class="form-grid">' +
       '<div class="form-field"><label>Team Name</label><input class="form-control" id="ntName" placeholder="e.g. Royal Challengers" required /></div>' +
       '<div class="form-field"><label>Short Code (3-4 chars)</label><input class="form-control" id="ntCode" maxlength="5" placeholder="e.g. RCB" required /></div>' +
-      '<div class="form-field"><label>Group (Points Table)</label><select class="form-control" id="ntGroup"><option value="A">' + esc(gNames.A) + '</option><option value="B">' + esc(gNames.B) + '</option></select></div>' +
+      '<div class="form-field"><label>Group (Points Table)</label><select class="form-control" id="ntGroup">' +
+      E.getGroupKeys(ui.state).map(function (k) { return '<option value="' + k + '">' + esc(gNames[k] || ("GROUP " + k)) + "</option>"; }).join("") +
+      "</select></div>" +
       '<div class="form-field"><label>Team Color</label><input class="form-control" id="ntColor" type="color" value="#009270" style="height:36px;padding:3px;" /></div>' +
       '<div class="form-field full"><button class="btn btn-primary" type="submit" style="align-self:flex-start;">+ Create Team</button></div>' +
       "</form></div></div>";
@@ -3175,8 +3177,13 @@
       '<div class="form-field"><label>Team Name</label><input class="form-control" id="etName" value="' + esc(t.name) + '" required /></div>' +
       '<div class="form-field"><label>Short Code</label><input class="form-control" id="etCode" maxlength="5" value="' + esc(t.code) + '" required /></div>' +
       '<div class="form-field"><label>Group</label><select class="form-control" id="etGroup">' +
-      '<option value="A"' + (t.group === "A" ? " selected" : "") + '>Group A</option>' +
-      '<option value="B"' + (t.group === "B" ? " selected" : "") + '>Group B</option></select></div>' +
+      (function () {
+        var gNames = E.getGroupNames(ui.state);
+        return E.getGroupKeys(ui.state).map(function (k) {
+          return '<option value="' + k + '"' + (t.group === k ? " selected" : "") + ">" + esc(gNames[k] || ("GROUP " + k)) + "</option>";
+        }).join("");
+      })() +
+      "</select></div>" +
       '<div class="form-field"><label>Team Color</label><input class="form-control" id="etColor" type="color" value="' + esc(t.color || "#009270") + '" style="height:36px;padding:3px;" /></div>' +
       "</form>",
       '<button class="btn" type="button" id="etCancelBtn">Cancel</button>' +
@@ -3296,6 +3303,10 @@
   }
 
   function openNewTournamentModal() {
+    var ballChecksHtml = [1,2,3,4,5,6].map(function (n) {
+      return '<label style="display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:6px;border:1px solid var(--border-light);background:#fff;cursor:pointer;font-size:12.5px;font-weight:700;margin:0;">' +
+        '<input type="checkbox" class="ntr-pb-ball-chk" value="' + n + '"' + (n === 3 ? " checked" : "") + " />" + n + (n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th") + "</label>";
+    }).join("");
     openModal(
       "Create Your Tournament",
       '<p style="margin-top:0;font-size:12.8px;color:var(--text-secondary);">Anyone can create a new tournament! Set your own <strong>Authorisation Password</strong> and customize all rules below.</p>' +
@@ -3309,18 +3320,20 @@
       '<div class="form-field full" style="flex-direction:row;align-items:center;gap:8px;">' +
       '<input id="ntrPbEnabled" type="checkbox" />' +
       '<label for="ntrPbEnabled" style="margin:0;font-weight:700;">⚡ Enable Power Ball</label></div>' +
-      '<div id="ntrPbOpts" class="form-field full hidden" style="display:none;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;background:var(--bg-page);padding:10px;border-radius:8px;border:1px solid var(--border-light);">' +
-      '<div class="form-field"><label>Which Ball (1–6)</label><select class="form-control" id="ntrPbBall"><option value="1">1st Ball</option><option value="2">2nd Ball</option><option value="3" selected>3rd Ball</option><option value="4">4th Ball</option><option value="5">5th Ball</option><option value="6">6th Ball</option></select></div>' +
+      '<div id="ntrPbOpts" class="form-field full hidden" style="display:none;flex-direction:column;gap:10px;background:var(--bg-page);padding:10px;border-radius:8px;border:1px solid var(--border-light);">' +
+      '<div class="form-field"><label>Select Power Ball(s) in every over (pick one or more)</label><div style="display:flex;flex-wrap:wrap;gap:6px;">' + ballChecksHtml + "</div></div>" +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
       '<div class="form-field"><label>Run Multiplier (×)</label><input class="form-control" id="ntrPbMult" type="number" min="1" max="10" value="2" /></div>' +
       '<div class="form-field"><label>Wicket Penalty (-)</label><input class="form-control" id="ntrPbPen" type="number" min="0" max="50" value="5" /></div>' +
-      "</div>" +
-      '<div class="form-field full" style="flex-direction:row;align-items:center;gap:8px;">' +
+      "</div></div>" +
+      '<div class="form-field" style="flex-direction:row;align-items:center;gap:8px;">' +
       '<input id="ntrUseGroups" type="checkbox" checked />' +
-      '<label for="ntrUseGroups" style="margin:0;">Split teams into 2 Groups (Group A &amp; Group B)</label></div>' +
+      '<label for="ntrUseGroups" style="margin:0;">Split into Groups</label></div>' +
+      '<div class="form-field" id="ntrGroupCountWrap"><label>Number of Groups</label><input class="form-control" id="ntrGroupCount" type="number" min="2" max="8" value="2" /></div>' +
       '<div class="form-field" style="flex-direction:row;align-items:center;gap:8px;">' +
       '<input id="ntrQualEnabled" type="checkbox" checked />' +
       '<label for="ntrQualEnabled" style="margin:0;">Show Qualification (Q)</label></div>' +
-      '<div class="form-field" id="ntrQualWrap"><label>Teams Qualifying</label><input class="form-control" id="ntrQualCount" type="number" min="1" max="20" value="3" /></div>' +
+      '<div class="form-field" id="ntrQualWrap"><label id="ntrQualLabel">Teams Qualifying (from each group)</label><input class="form-control" id="ntrQualCount" type="number" min="1" max="20" value="3" /></div>' +
       '<div class="form-field full" style="flex-direction:row;align-items:center;gap:8px;">' +
       '<input id="ntrShowPhotos" type="checkbox" checked />' +
       '<label for="ntrShowPhotos" style="margin:0;">Show Player Images</label></div>' +
@@ -3335,8 +3348,19 @@
     var pbOpts = document.getElementById("ntrPbOpts");
     if (pbChk && pbOpts) {
       pbChk.onchange = function () {
-        pbOpts.style.display = pbChk.checked ? "grid" : "none";
+        pbOpts.style.display = pbChk.checked ? "flex" : "none";
         pbOpts.classList.toggle("hidden", !pbChk.checked);
+      };
+    }
+    var gChk = document.getElementById("ntrUseGroups");
+    var gWrap = document.getElementById("ntrGroupCountWrap");
+    var gInp = document.getElementById("ntrGroupCount");
+    var qLabel = document.getElementById("ntrQualLabel");
+    if (gChk && gWrap && gInp) {
+      gChk.onchange = function () {
+        gWrap.style.opacity = gChk.checked ? "1" : "0.4";
+        gInp.disabled = !gChk.checked;
+        if (qLabel) qLabel.textContent = gChk.checked ? "Teams Qualifying (from each group)" : "Teams Qualifying (overall)";
       };
     }
     var qChk = document.getElementById("ntrQualEnabled");
@@ -3357,24 +3381,37 @@
         showToast("Please set an authorisation password for your tournament", "warn");
         return;
       }
+      var pbEnabled = document.getElementById("ntrPbEnabled").checked;
+      var selectedBalls = [];
+      document.querySelectorAll(".ntr-pb-ball-chk:checked").forEach(function (el) {
+        selectedBalls.push(Number(el.value));
+      });
+      if (pbEnabled && !selectedBalls.length) {
+        showToast("Select at least one Power Ball (1st–6th)", "warn");
+        return;
+      }
       var copyTeams = document.getElementById("ntrCopyTeams").checked;
       var baseTeams = [];
       if (copyTeams) {
         var mdl = (ui.store.tournaments || []).find(function (x) { return x.id === "tr_mdl"; }) || E.createSeedState();
         baseTeams = E.cloneTeamsForTournament(mdl.teams);
       }
+      var useGroups = document.getElementById("ntrUseGroups").checked;
+      var gCount = useGroups ? Math.min(8, Math.max(2, Math.floor(Number(document.getElementById("ntrGroupCount").value) || 2))) : 1;
       var rules = {
-        powerBallEnabled: document.getElementById("ntrPbEnabled").checked,
-        powerBallNumber: Math.min(6, Math.max(1, Number(document.getElementById("ntrPbBall").value) || 3)),
+        powerBallEnabled: pbEnabled,
+        powerBallNumbers: selectedBalls.length ? selectedBalls : [3],
+        powerBallNumber: selectedBalls[0] || 3,
         powerBallMultiplier: Math.max(1, Number(document.getElementById("ntrPbMult").value) || 2),
         powerBallWicketPenalty: Math.max(0, Number(document.getElementById("ntrPbPen").value) || 0),
-        useGroups: document.getElementById("ntrUseGroups").checked,
+        useGroups: useGroups,
+        groupCount: gCount,
         qualifyEnabled: document.getElementById("ntrQualEnabled").checked,
         qualifyCount: Math.max(1, Number(document.getElementById("ntrQualCount").value) || 3),
         showPlayerImages: document.getElementById("ntrShowPhotos").checked
       };
       var newTr = E.createEmptyState(name, {
-        subtitle: document.getElementById("ntrSub").value.trim() || (rules.useGroups ? "Group A & Group B" : "Single Points Table"),
+        subtitle: document.getElementById("ntrSub").value.trim() || (rules.useGroups ? (gCount + " Groups") : "Single Points Table"),
         defaultOvers: Number(document.getElementById("ntrOvers").value) || 6,
         pointsPerWin: Number(document.getElementById("ntrPts").value) || 2,
         adminPassword: pw,
@@ -3450,6 +3487,11 @@
       '</div></div>';
 
     var rules = E.getTournamentRules(ui.state);
+    var trBallChecksHtml = [1,2,3,4,5,6].map(function (n) {
+      var checked = (rules.powerBallNumbers || [3]).indexOf(n) !== -1;
+      return '<label style="display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:6px;border:1px solid var(--border-light);background:#fff;cursor:pointer;font-size:12.5px;font-weight:700;margin:0;">' +
+        '<input type="checkbox" class="tr-pb-ball-chk" value="' + n + '"' + (checked ? " checked" : "") + " />" + n + (n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th") + "</label>";
+    }).join("");
     return (
       cloudSyncCard +
       '<div class="card"><div class="card-header"><h3 class="card-header-title">All Tournaments &amp; Series (' + allTr.length + ')</h3>' +
@@ -3467,20 +3509,20 @@
       '<div class="form-field full" style="flex-direction:row;align-items:center;gap:8px;">' +
       '<input id="trPbEnabled" type="checkbox"' + (rules.powerBallEnabled ? " checked" : "") + ' />' +
       '<label for="trPbEnabled" style="margin:0;font-weight:700;">⚡ Enable Power Ball</label></div>' +
-      '<div id="trPbOpts" class="form-field full" style="display:' + (rules.powerBallEnabled ? "grid" : "none") + ';grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;background:var(--bg-page);padding:10px;border-radius:8px;border:1px solid var(--border-light);">' +
-      '<div class="form-field"><label>Which Ball (1–6)</label><select class="form-control" id="trPbBall">' +
-        [1,2,3,4,5,6].map(function (n) { return '<option value="' + n + '"' + (rules.powerBallNumber === n ? " selected" : "") + ">" + n + (n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th") + " Ball</option>"; }).join("") +
-      "</select></div>" +
+      '<div id="trPbOpts" class="form-field full" style="display:' + (rules.powerBallEnabled ? "flex" : "none") + ';flex-direction:column;gap:10px;background:var(--bg-page);padding:10px;border-radius:8px;border:1px solid var(--border-light);">' +
+      '<div class="form-field"><label>Select Power Ball(s) in every over (pick one or more)</label><div style="display:flex;flex-wrap:wrap;gap:6px;">' + trBallChecksHtml + "</div></div>" +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
       '<div class="form-field"><label>Run Multiplier (×)</label><input class="form-control" id="trPbMult" type="number" min="1" max="10" value="' + esc(rules.powerBallMultiplier) + '" /></div>' +
       '<div class="form-field"><label>Wicket Penalty (-)</label><input class="form-control" id="trPbPen" type="number" min="0" max="50" value="' + esc(rules.powerBallWicketPenalty) + '" /></div>' +
-      "</div>" +
-      '<div class="form-field full" style="flex-direction:row;align-items:center;gap:8px;">' +
+      "</div></div>" +
+      '<div class="form-field" style="flex-direction:row;align-items:center;gap:8px;">' +
       '<input id="trUseGroups" type="checkbox"' + (rules.useGroups ? " checked" : "") + ' />' +
-      '<label for="trUseGroups" style="margin:0;">Split teams into 2 Groups (Group A &amp; Group B)</label></div>' +
+      '<label for="trUseGroups" style="margin:0;">Split into Groups</label></div>' +
+      '<div class="form-field" id="trGroupCountWrap" style="opacity:' + (rules.useGroups ? "1" : "0.4") + ';"><label>Number of Groups</label><input class="form-control" id="trGroupCount" type="number" min="2" max="8" value="' + esc(rules.groupCount || 2) + '"' + (rules.useGroups ? "" : " disabled") + ' /></div>' +
       '<div class="form-field" style="flex-direction:row;align-items:center;gap:8px;">' +
       '<input id="trQualEnabled" type="checkbox"' + (rules.qualifyEnabled ? " checked" : "") + ' />' +
       '<label for="trQualEnabled" style="margin:0;">Show Qualification (Q)</label></div>' +
-      '<div class="form-field" id="trQualWrap" style="opacity:' + (rules.qualifyEnabled ? "1" : "0.4") + ';"><label>Teams Qualifying</label><input class="form-control" id="trQualCount" type="number" min="1" max="20" value="' + esc(rules.qualifyCount) + '"' + (rules.qualifyEnabled ? "" : " disabled") + ' /></div>' +
+      '<div class="form-field" id="trQualWrap" style="opacity:' + (rules.qualifyEnabled ? "1" : "0.4") + ';"><label id="trQualLabel">' + (rules.useGroups ? "Teams Qualifying (from each group)" : "Teams Qualifying (overall)") + '</label><input class="form-control" id="trQualCount" type="number" min="1" max="20" value="' + esc(rules.qualifyCount) + '"' + (rules.qualifyEnabled ? "" : " disabled") + ' /></div>' +
       '<div class="form-field full" style="flex-direction:row;align-items:center;gap:8px;">' +
       '<input id="trShowPhotos" type="checkbox"' + (rules.showPlayerImages ? " checked" : "") + ' />' +
       '<label for="trShowPhotos" style="margin:0;">Show Player Images</label></div>' +
@@ -3665,7 +3707,18 @@
     var trPbOpts = document.getElementById("trPbOpts");
     if (trPbChk && trPbOpts) {
       trPbChk.onchange = function () {
-        trPbOpts.style.display = trPbChk.checked ? "grid" : "none";
+        trPbOpts.style.display = trPbChk.checked ? "flex" : "none";
+      };
+    }
+    var trGChk = document.getElementById("trUseGroups");
+    var trGWrap = document.getElementById("trGroupCountWrap");
+    var trGInp = document.getElementById("trGroupCount");
+    var trQLabel = document.getElementById("trQualLabel");
+    if (trGChk && trGWrap && trGInp) {
+      trGChk.onchange = function () {
+        trGWrap.style.opacity = trGChk.checked ? "1" : "0.4";
+        trGInp.disabled = !trGChk.checked;
+        if (trQLabel) trQLabel.textContent = trGChk.checked ? "Teams Qualifying (from each group)" : "Teams Qualifying (overall)";
       };
     }
     var trQChk = document.getElementById("trQualEnabled");
@@ -3685,17 +3738,30 @@
           showToast("Authorisation password cannot be empty", "warn");
           return;
         }
+        var pbEnabled = document.getElementById("trPbEnabled").checked;
+        var selectedBalls = [];
+        document.querySelectorAll(".tr-pb-ball-chk:checked").forEach(function (el) {
+          selectedBalls.push(Number(el.value));
+        });
+        if (pbEnabled && !selectedBalls.length) {
+          showToast("Select at least one Power Ball (1st–6th)", "warn");
+          return;
+        }
+        var useGroups = document.getElementById("trUseGroups").checked;
+        var gCount = useGroups ? Math.min(8, Math.max(2, Math.floor(Number(document.getElementById("trGroupCount").value) || 2))) : 1;
         ui.state.tournament.name = document.getElementById("trName").value.trim() || "Cricket Tournament";
         ui.state.tournament.subtitle = document.getElementById("trSub").value.trim();
         ui.state.tournament.defaultOvers = Math.max(1, Number(document.getElementById("trOvers").value) || 6);
         ui.state.tournament.pointsPerWin = Math.max(1, Number(document.getElementById("trPts").value) || 2);
         ui.state.tournament.adminPassword = newPw;
         ui.state.tournament.rules = {
-          powerBallEnabled: document.getElementById("trPbEnabled").checked,
-          powerBallNumber: Math.min(6, Math.max(1, Number(document.getElementById("trPbBall").value) || 3)),
+          powerBallEnabled: pbEnabled,
+          powerBallNumbers: selectedBalls.length ? selectedBalls : [3],
+          powerBallNumber: selectedBalls[0] || 3,
           powerBallMultiplier: Math.max(1, Number(document.getElementById("trPbMult").value) || 2),
           powerBallWicketPenalty: Math.max(0, Number(document.getElementById("trPbPen").value) || 0),
-          useGroups: document.getElementById("trUseGroups").checked,
+          useGroups: useGroups,
+          groupCount: gCount,
           qualifyEnabled: document.getElementById("trQualEnabled").checked,
           qualifyCount: Math.max(1, Number(document.getElementById("trQualCount").value) || 3),
           showPlayerImages: document.getElementById("trShowPhotos").checked
