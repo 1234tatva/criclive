@@ -1533,6 +1533,15 @@
       return true;
     });
 
+    function leaderAvatar(p) {
+      var playerObj = E.getPlayer(E.getTeam(ui.state, p.teamId), p.id) || { name: p.name };
+      var photoHtml = renderPlayerPhotoImg(playerObj, "player-mini-avatar");
+      if (photoHtml) {
+        return '<span class="player-clickable" data-action="view-player" data-team="' + esc(p.teamId) + '" data-player="' + esc(p.id) + '" style="display:inline-flex;flex-shrink:0;">' + photoHtml + "</span>";
+      }
+      return p.teamLogo ? '<img class="team-logo-img" style="width:24px;height:24px;" src="' + esc(p.teamLogo) + '" alt="' + esc(p.teamCode) + '" />' : "";
+    }
+
     var tableHtml = "";
     if (ui.leaderTab === "mvp") {
       tableHtml =
@@ -1541,7 +1550,7 @@
           var rk = i + 1;
           return "<tr>" +
             '<td style="text-align:center"><span class="rank-badge rank-' + rk + '">' + rk + "</span></td>" +
-            '<td style="text-align:left"><div style="display:flex;align-items:center;gap:8px;">' + (p.teamLogo ? '<img class="team-logo-img" style="width:24px;height:24px;" src="' + esc(p.teamLogo) + '" alt="' + esc(p.teamCode) + '" />' : "") + '<div><div class="batter-name player-clickable" data-action="view-player" data-team="' + esc(p.teamId) + '" data-player="' + esc(p.id) + '">' + esc(p.name) + (p.isCaptain ? ' <span class="role-tag">(c)</span>' : "") + (p.isWK ? ' <span class="role-tag">(wk)</span>' : "") + '</div>' +
+            '<td style="text-align:left"><div style="display:flex;align-items:center;gap:8px;">' + leaderAvatar(p) + '<div><div class="batter-name player-clickable" data-action="view-player" data-team="' + esc(p.teamId) + '" data-player="' + esc(p.id) + '">' + esc(p.name) + (p.isCaptain ? ' <span class="role-tag">(c)</span>' : "") + (p.isWK ? ' <span class="role-tag">(wk)</span>' : "") + '</div>' +
             '<div class="batter-dismissal">' + esc(p.teamName) + "</div></div></div></td>" +
             "<td>" + p.matches + "</td>" +
             "<td>" + (p.motmCount > 0 ? "🏆 " + p.motmCount : "0") + "</td>" +
@@ -1555,7 +1564,7 @@
           var rk = i + 1;
           return "<tr>" +
             '<td style="text-align:center"><span class="rank-badge rank-' + rk + '">' + rk + "</span></td>" +
-            '<td style="text-align:left"><div style="display:flex;align-items:center;gap:8px;">' + (p.teamLogo ? '<img class="team-logo-img" style="width:24px;height:24px;" src="' + esc(p.teamLogo) + '" alt="' + esc(p.teamCode) + '" />' : "") + '<div><div class="batter-name player-clickable" data-action="view-player" data-team="' + esc(p.teamId) + '" data-player="' + esc(p.id) + '">' + esc(p.name) + (p.isCaptain ? ' <span class="role-tag">(c)</span>' : "") + (p.isWK ? ' <span class="role-tag">(wk)</span>' : "") + '</div>' +
+            '<td style="text-align:left"><div style="display:flex;align-items:center;gap:8px;">' + leaderAvatar(p) + '<div><div class="batter-name player-clickable" data-action="view-player" data-team="' + esc(p.teamId) + '" data-player="' + esc(p.id) + '">' + esc(p.name) + (p.isCaptain ? ' <span class="role-tag">(c)</span>' : "") + (p.isWK ? ' <span class="role-tag">(wk)</span>' : "") + '</div>' +
             '<div class="batter-dismissal">' + esc(p.teamName) + "</div></div></div></td>" +
             "<td>" + p.matches + "</td><td>" + p.innings + "</td>" +
             '<td class="sc-runs-cell">' + p.runs + "</td>" +
@@ -1569,7 +1578,7 @@
           var rk = i + 1;
           return "<tr>" +
             '<td style="text-align:center"><span class="rank-badge rank-' + rk + '">' + rk + "</span></td>" +
-            '<td style="text-align:left"><div style="display:flex;align-items:center;gap:8px;">' + (p.teamLogo ? '<img class="team-logo-img" style="width:24px;height:24px;" src="' + esc(p.teamLogo) + '" alt="' + esc(p.teamCode) + '" />' : "") + '<div><div class="batter-name player-clickable" data-action="view-player" data-team="' + esc(p.teamId) + '" data-player="' + esc(p.id) + '">' + esc(p.name) + '</div><div class="batter-dismissal">' + esc(p.teamName) + "</div></div></div></td>" +
+            '<td style="text-align:left"><div style="display:flex;align-items:center;gap:8px;">' + leaderAvatar(p) + '<div><div class="batter-name player-clickable" data-action="view-player" data-team="' + esc(p.teamId) + '" data-player="' + esc(p.id) + '">' + esc(p.name) + '</div><div class="batter-dismissal">' + esc(p.teamName) + "</div></div></div></td>" +
             "<td>" + p.matches + "</td><td>" + p.oversText + "</td><td>" + p.runsConceded + "</td>" +
             '<td class="sc-runs-cell">' + p.wickets + "</td>" +
             "<td>" + esc(p.bestBowling) + "</td><td>" + p.bowlEco.toFixed(2) + "</td><td>" + (p.wickets > 0 ? p.bowlAvg.toFixed(1) : "—") + "</td></tr>";
@@ -1581,7 +1590,7 @@
           var rk = i + 1;
           return "<tr>" +
             '<td style="text-align:center"><span class="rank-badge rank-' + rk + '">' + rk + "</span></td>" +
-            '<td style="text-align:left"><div style="display:flex;align-items:center;gap:8px;">' + (p.teamLogo ? '<img class="team-logo-img" style="width:24px;height:24px;" src="' + esc(p.teamLogo) + '" alt="' + esc(p.teamCode) + '" />' : "") + '<div><div class="batter-name player-clickable" data-action="view-player" data-team="' + esc(p.teamId) + '" data-player="' + esc(p.id) + '">' + esc(p.name) + '</div><div class="batter-dismissal">' + esc(p.teamName) + "</div></div></div></td>" +
+            '<td style="text-align:left"><div style="display:flex;align-items:center;gap:8px;">' + leaderAvatar(p) + '<div><div class="batter-name player-clickable" data-action="view-player" data-team="' + esc(p.teamId) + '" data-player="' + esc(p.id) + '">' + esc(p.name) + '</div><div class="batter-dismissal">' + esc(p.teamName) + "</div></div></div></td>" +
             "<td>" + p.matches + "</td>" +
             '<td class="sc-runs-cell">' + p.fieldingTotal + "</td>" +
             "<td>" + p.catches + "</td><td>" + p.runOuts + "</td><td>" + p.stumpings + "</td></tr>";
