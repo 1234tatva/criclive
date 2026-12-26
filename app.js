@@ -12,8 +12,26 @@
   var LEGACY_KEY = "criclive_mdl_v2";
   var ACTIVE_TID_KEY = "criclive_active_tid";
   var SESSION_PW_KEY = "criclive_admin_pw";
+  var UNLOCKED_MAP_KEY = "criclive_unlocked_tids";
   var CLOUD_URL_KEY = "criclive_cloud_url";
   var CLOUD_ROOT = "criclive_v3";
+
+  function loadUnlockedMap() {
+    try {
+      var raw = sessionStorage.getItem(UNLOCKED_MAP_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") return parsed;
+      }
+    } catch (e) {}
+    return {};
+  }
+
+  function saveUnlockedMap(map) {
+    try {
+      sessionStorage.setItem(UNLOCKED_MAP_KEY, JSON.stringify(map || {}));
+    } catch (e) {}
+  }
 
   var ui = {
     store: null,
@@ -28,7 +46,7 @@
     expandedTeamIds: {},
     adminTab: "scorer",
     activeScorerMatchId: null,
-    isAdmin: sessionStorage.getItem(SESSION_PW_KEY) === ADMIN_PW,
+    unlockedMap: loadUnlockedMap(),
     serverMode: false,
     cloudMode: false,
     cloudSeeded: false,
@@ -41,6 +59,57 @@
     needsNextBatterForMatch: null,
     needsNextBowlerForMatch: null
   };
+
+  function getTournamentById(tid) {
+    if (!ui.store || !Array.isArray(ui.store.tournaments)) return null;
+    return ui.store.tournaments.find(function (t) { return t.id === tid; }) || null;
+  }
+
+  function getTournamentPassword(tr) {
+    if (!tr || !tr.tournament) return ADMIN_PW;
+    var pw = tr.tournament.adminPassword;
+    return (pw !== undefined && pw !== null && String(pw).trim() !== "") ? String(pw).trim() : ADMIN_PW;
+  }
+
+  function isTournamentUnlocked(tid) {
+    var tr = getTournamentById(tid);
+    if (!tr) return false;
+    var storedPw = ui.unlockedMap && ui.unlockedMap[tr.id];
+    if (storedPw && String(storedPw) === getTournamentPassword(tr)) return true;
+    // Backward compatibility with previous single-session key for MDL
+    var legacyPw = sessionStorage.getItem(SESSION_PW_KEY);
+    if (legacyPw && String(legacyPw) === getTournamentPassword(tr)) return true;
+    return false;
+  }
+
+  function unlockTournament(tid, pw) {
+    if (!tid) return;
+    if (!ui.unlockedMap) ui.unlockedMap = {};
+    ui.unlockedMap[tid] = String(pw);
+    saveUnlockedMap(ui.unlockedMap);
+    sessionStorage.setItem(SESSION_PW_KEY, String(pw));
+  }
+
+  function lockTournament(tid) {
+    if (!ui.unlockedMap) ui.unlockedMap = {};
+    if (tid) delete ui.unlockedMap[tid];
+    saveUnlockedMap(ui.unlockedMap);
+    if (sessionStorage.getItem(SESSION_PW_KEY)) {
+      sessionStorage.removeItem(SESSION_PW_KEY);
+    }
+  }
+
+  Object.defineProperty(ui, "isAdmin", {
+    get: function () { return isTournamentUnlocked(ui.activeTournamentId); },
+    set: function (val) {
+      if (val && ui.activeTournamentId) {
+        var tr = getTournamentById(ui.activeTournamentId);
+        if (tr) unlockTournament(tr.id, getTournamentPassword(tr));
+      } else if (!val && ui.activeTournamentId) {
+        lockTournament(ui.activeTournamentId);
+      }
+    }
+  });
 
   function getActiveTournament() {
     if (!ui.store || !Array.isArray(ui.store.tournaments) || !ui.store.tournaments.length) return null;
@@ -221,15 +290,42 @@
   }
 
   function pushToCloud(scope, matchId) {
-    if (!ui.cloudMode || !ui.cloudUrl || !ui.isAdmin) return Promise.resolve(false);
+    if (!ui.cloudMode || !ui.cloudUrl) return Promise.resolve(false);
+    // Allow pushing if active tournament is unlocked OR when creating/deleting a verified tournament
+    if (!ui.isAdmin && scope !== "delete_tournament" && scope !== "new_tournament") {
+      return Promise.resolve(false);
+    }
     var tr = getActiveTournament();
     var now = Date.now();
     var base = ui.cloudUrl + "/" + CLOUD_ROOT;
+
+    if (scope === "delete_tournament" && matchId) {
+      ui.lastCloudUpdatedAt = now;
+      return fetch(base + "/tournaments/" + encodeURIComponent(matchId) + ".json", {
+        method: "DELETE"
+      }).then(function (res) {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return fetch(base + "/updatedAt.json", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(now)
+        });
+      }).then(function () {
+        updateSyncBadge("cloud");
+        return true;
+      }).catch(function () {
+        updateSyncBadge("error");
+        showToast("Cloud delete failed — check Firebase Rules", "error");
+        return false;
+      });
+    }
+
     var targetUrl = base + ".json";
     var bodyObj = null;
 
     // If the cloud DB hasn't been seeded with the full store yet, always push the full store first
     var effectiveScope = ui.cloudSeeded ? scope : "store";
+    if (effectiveScope === "new_tournament") effectiveScope = "tournament";
 
     if (effectiveScope === "match" && tr && matchId) {
       var mObj = (tr.matches || []).find(function (m) { return m.id === matchId; });
@@ -401,6 +497,9 @@
     ui.leaderTeamFilter = "all";
     ui.needsNextBatterForMatch = null;
     ui.needsNextBowlerForMatch = null;
+    if (ui.activeTab === "admin" && !isTournamentUnlocked(target.id)) {
+      ui.activeTab = "matches";
+    }
     ensureDefaultSelections();
     if (!skipRender) renderAll();
   }
@@ -438,7 +537,7 @@
       } catch (e) { /* ignore */ }
     }
 
-    if (ui.cloudMode && ui.isAdmin && scope !== "skipServer") {
+    if (ui.cloudMode && (ui.isAdmin || scope === "new_tournament" || scope === "delete_tournament") && scope !== "skipServer") {
       pushToCloud(scope || "tournament", matchId);
       return;
     }
@@ -617,20 +716,23 @@
     }
   }
 
-  /* ---------- Auth (Password: 2590) ---------- */
+  /* ---------- Per-Tournament Authorisation ---------- */
   function openLoginModal() {
+    var tr = getActiveTournament();
+    var trName = (tr && tr.tournament && tr.tournament.name) || "this tournament";
     openModal(
-      "Authorised Scorer Login",
-      '<p style="margin-top:0;color:var(--text-secondary);font-size:13px;">Enter the tournament authorisation password to update live matches, fixtures, teams, players, and overs.</p>' +
+      "Authorise Tournament",
+      '<p style="margin-top:0;color:var(--text-secondary);font-size:13px;">Enter the authorisation password for <strong>' + esc(trName) + '</strong> to update live scores, fixtures, teams, and settings.</p>' +
       '<form id="loginForm">' +
       '<div class="form-field">' +
       '<label for="pwInput">Authorisation Password</label>' +
-      '<input class="form-control" id="pwInput" type="password" inputmode="numeric" placeholder="Enter password" autocomplete="off" autofocus />' +
+      '<input class="form-control" id="pwInput" type="password" placeholder="Enter tournament password" autocomplete="off" autofocus />' +
       '</div>' +
       '<div id="loginError" style="color:var(--live-red);font-size:12.5px;font-weight:600;margin-top:8px;"></div>' +
-      '</form>',
+      '</form>' +
+      '<p style="margin:10px 0 0;font-size:12px;color:var(--text-muted);">Don\'t have the password? You can still view this tournament live, or click <strong>+ Add</strong> to create your own tournament with your own password.</p>',
       '<button class="btn" type="button" id="loginCancelBtn">Cancel</button>' +
-      '<button class="btn btn-primary" type="submit" form="loginForm">Unlock Admin</button>'
+      '<button class="btn btn-primary" type="submit" form="loginForm">Unlock Tournament</button>'
     );
     var pwInput = document.getElementById("pwInput");
     setTimeout(function () { if (pwInput) pwInput.focus(); }, 60);
@@ -638,11 +740,11 @@
     document.getElementById("loginForm").onsubmit = function (e) {
       e.preventDefault();
       var val = (pwInput.value || "").trim();
-      if (val === ADMIN_PW) {
-        ui.isAdmin = true;
-        sessionStorage.setItem(SESSION_PW_KEY, val);
+      var expected = getTournamentPassword(tr);
+      if (val && val === expected) {
+        unlockTournament(tr.id, val);
         closeModal();
-        showToast("Admin & Live Scorer unlocked!", "info");
+        showToast(trName + " unlocked for scoring!", "info");
         if (ui.serverMode && ui.serverNeedsSeed) {
           ui.serverNeedsSeed = false;
           saveState();
@@ -654,17 +756,18 @@
         renderHeader();
         renderAll();
       } else {
-        document.getElementById("loginError").textContent = "Incorrect password. Please try again.";
+        document.getElementById("loginError").textContent = "Incorrect password for " + trName + ".";
         pwInput.select();
       }
     };
   }
 
   function logoutAdmin() {
-    ui.isAdmin = false;
-    sessionStorage.removeItem(SESSION_PW_KEY);
+    var tr = getActiveTournament();
+    var trName = (tr && tr.tournament && tr.tournament.name) || "Tournament";
+    lockTournament(ui.activeTournamentId);
     if (ui.activeTab === "admin") ui.activeTab = "matches";
-    showToast("Locked back to Live Viewer mode");
+    showToast("Locked " + trName + " back to Viewer mode");
     renderAll();
   }
 
@@ -706,27 +809,27 @@
     var mobAdminNavTab = document.getElementById("mobAdminNavTab");
     var newSeriesBtn = document.getElementById("newSeriesQuickBtn");
     var footerMode = document.getElementById("footerModeText");
+    if (newSeriesBtn) newSeriesBtn.classList.remove("hidden");
     if (ui.isAdmin) {
       authBtn.classList.add("unlocked");
-      authLabel.textContent = "Lock Admin";
+      authLabel.textContent = "Lock";
       adminNavTab.classList.remove("hidden");
       if (mobAdminNavTab) mobAdminNavTab.classList.remove("hidden");
-      if (newSeriesBtn) newSeriesBtn.classList.remove("hidden");
-      footerMode.textContent = "Authorised Scorer Mode · Editing enabled";
+      footerMode.textContent = "Authorised Mode · Editing enabled for " + (t.name || "this tournament");
     } else {
       authBtn.classList.remove("unlocked");
-      authLabel.textContent = "Log In";
+      authLabel.textContent = "Authorise";
       adminNavTab.classList.add("hidden");
       if (mobAdminNavTab) mobAdminNavTab.classList.add("hidden");
-      if (newSeriesBtn) newSeriesBtn.classList.add("hidden");
-      footerMode.textContent = "Viewer Mode · Read-only live updates";
+      footerMode.textContent = "Viewer Mode · Tap Authorise to edit or + Add to create yours";
     }
 
     var switcher = document.getElementById("tournamentSwitcher");
     if (switcher && ui.store && Array.isArray(ui.store.tournaments)) {
       switcher.innerHTML = ui.store.tournaments.map(function (tr) {
         var liveN = (tr.matches || []).filter(function (m) { return m.status === "live"; }).length;
-        var label = (tr.tournament && tr.tournament.name ? tr.tournament.name : "Tournament") + (liveN ? " (● " + liveN + " Live)" : "");
+        var lockIcon = isTournamentUnlocked(tr.id) ? "🔓 " : "";
+        var label = lockIcon + (tr.tournament && tr.tournament.name ? tr.tournament.name : "Tournament") + (liveN ? " (● " + liveN + " Live)" : "");
         return '<option value="' + esc(tr.id) + '"' + (tr.id === ui.activeTournamentId ? " selected" : "") + ">" + esc(label) + "</option>";
       }).join("");
     }
@@ -2437,8 +2540,10 @@
   }
 
   function requireAdmin() {
-    if (ui.isAdmin && sessionStorage.getItem(SESSION_PW_KEY) === ADMIN_PW) return true;
-    showToast("Authorised login (password 2590) required", "error");
+    if (isTournamentUnlocked(ui.activeTournamentId)) return true;
+    var tr = getActiveTournament();
+    var trName = (tr && tr.tournament && tr.tournament.name) || "this tournament";
+    showToast("Enter authorisation password for " + trName, "error");
     openLoginModal();
     return false;
   }
@@ -3169,15 +3274,17 @@
 
   function openNewTournamentModal() {
     openModal(
-      "Create New Tournament / Series",
+      "Create Your Tournament",
+      '<p style="margin-top:0;font-size:12.8px;color:var(--text-secondary);">Anyone can create a new tournament! Set your own <strong>Authorisation Password</strong> so only you can edit &amp; score it. Others will only be able to view it live.</p>' +
       '<form id="newTourneyForm" class="form-grid">' +
-      '<div class="form-field full"><label>Tournament / Series Name</label><input class="form-control" id="ntrName" placeholder="e.g. MDL Season 5 / Night Cup 2026" required /></div>' +
-      '<div class="form-field full"><label>Subtitle / Venue / Dates</label><input class="form-control" id="ntrSub" placeholder="e.g. 10 Teams · Group A & Group B" /></div>' +
+      '<div class="form-field full"><label>Tournament / Series Name</label><input class="form-control" id="ntrName" placeholder="e.g. Sunday Cup 2026 / Night League" required /></div>' +
+      '<div class="form-field full"><label>Authorisation Password (for your tournament)</label><input class="form-control" id="ntrPassword" type="password" placeholder="Set your own secret password" required autocomplete="new-password" /></div>' +
+      '<div class="form-field full"><label>Subtitle / Venue / Dates</label><input class="form-control" id="ntrSub" placeholder="e.g. 8 Teams · Group A & Group B" /></div>' +
       '<div class="form-field"><label>Default Overs Per Match</label><input class="form-control" id="ntrOvers" type="number" min="1" max="50" value="6" /></div>' +
       '<div class="form-field"><label>Points Per Win</label><input class="form-control" id="ntrPts" type="number" min="1" max="10" value="2" /></div>' +
       '<div class="form-field full" style="flex-direction:row;align-items:center;gap:8px;">' +
-      '<input id="ntrCopyTeams" type="checkbox" checked />' +
-      '<label for="ntrCopyTeams" style="margin:0;">Copy the 10 Malad Diamond League teams &amp; player photos into this tournament</label></div>' +
+      '<input id="ntrCopyTeams" type="checkbox" />' +
+      '<label for="ntrCopyTeams" style="margin:0;">Copy the 10 Malad Diamond League teams &amp; player photos as a starter</label></div>' +
       "</form>",
       '<button class="btn" type="button" id="ntrCancelBtn">Cancel</button>' +
       '<button class="btn btn-primary" type="submit" form="newTourneyForm">Create Tournament</button>'
@@ -3186,7 +3293,12 @@
     document.getElementById("newTourneyForm").onsubmit = function (e) {
       e.preventDefault();
       var name = document.getElementById("ntrName").value.trim();
+      var pw = (document.getElementById("ntrPassword").value || "").trim();
       if (!name) return;
+      if (!pw) {
+        showToast("Please set an authorisation password for your tournament", "warn");
+        return;
+      }
       var copyTeams = document.getElementById("ntrCopyTeams").checked;
       var baseTeams = [];
       if (copyTeams) {
@@ -3197,17 +3309,21 @@
         subtitle: document.getElementById("ntrSub").value.trim() || (copyTeams ? "10 Teams · Group A & Group B" : "Group A & Group B"),
         defaultOvers: Number(document.getElementById("ntrOvers").value) || 6,
         pointsPerWin: Number(document.getElementById("ntrPts").value) || 2,
+        adminPassword: pw,
         teams: baseTeams,
         matches: []
       });
       ui.store.tournaments.push(newTr);
+      unlockTournament(newTr.id, pw);
       ui.activeTournamentId = newTr.id;
       try { localStorage.setItem(ACTIVE_TID_KEY, newTr.id); } catch (err) {}
       ui.selectedScorecardMatchId = null;
       ui.activeScorerMatchId = null;
-      saveState("store");
+      ui.adminTab = "teams";
+      ui.activeTab = "admin";
+      saveState("new_tournament", newTr.id);
       closeModal();
-      showToast("Created tournament: " + name);
+      showToast("Created & unlocked \"" + name + "\"! Remember your password.");
       renderAll();
     };
   }
@@ -3218,19 +3334,20 @@
     var seriesRows = allTr.map(function (item) {
       var info = item.tournament || {};
       var isAct = item.id === ui.activeTournamentId;
+      var unlocked = isTournamentUnlocked(item.id);
       var liveN = (item.matches || []).filter(function (m) { return m.status === "live"; }).length;
       return (
         '<div class="series-card-row' + (isAct ? " is-active" : "") + '">' +
         '<div style="min-width:0;flex:1;">' +
-        '<strong>' + esc(info.name || "Tournament") + "</strong> " +
+        '<strong>' + (unlocked ? "🔓 " : "🔒 ") + esc(info.name || "Tournament") + "</strong> " +
         (isAct ? '<span class="badge badge-completed">Active</span> ' : "") +
         (liveN ? '<span class="badge badge-live">' + liveN + " Live</span>" : "") +
-        '<div style="font-size:11.5px;color:var(--text-muted);">' + (item.teams || []).length + " teams · " + (item.matches || []).length + " matches · " + esc(info.defaultOvers || 6) + " ov</div>" +
+        '<div style="font-size:11.5px;color:var(--text-muted);">' + (item.teams || []).length + " teams · " + (item.matches || []).length + " matches · " + esc(info.defaultOvers || 6) + " ov" + (unlocked ? " · Authorised" : " · View Only") + "</div>" +
         "</div>" +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-        (!isAct ? '<button class="btn btn-primary btn-xs" type="button" data-action="switch-tournament" data-id="' + esc(item.id) + '">Open &amp; Score</button>' : "") +
+        (!isAct ? '<button class="btn ' + (unlocked ? "btn-primary" : "") + ' btn-xs" type="button" data-action="switch-tournament" data-id="' + esc(item.id) + '">' + (unlocked ? "Open &amp; Score" : "View") + "</button>" : "") +
         '<button class="btn btn-xs" type="button" data-action="share-tournament" data-id="' + esc(item.id) + '">🔗 Link</button>' +
-        (allTr.length > 1 ? '<button class="btn btn-xs btn-danger" type="button" data-action="delete-tournament" data-id="' + esc(item.id) + '">✕</button>' : "") +
+        (allTr.length > 1 && unlocked ? '<button class="btn btn-xs btn-danger" type="button" data-action="delete-tournament" data-id="' + esc(item.id) + '">✕</button>' : "") +
         "</div></div>"
       );
     }).join("");
@@ -3275,6 +3392,7 @@
       '<div class="form-field"><label>Subtitle / Dates</label><input class="form-control" id="trSub" value="' + esc(tr.subtitle || "") + '" /></div>' +
       '<div class="form-field"><label>Default Overs Per Match</label><input class="form-control" id="trOvers" type="number" min="1" max="50" value="' + esc(tr.defaultOvers || 6) + '" /></div>' +
       '<div class="form-field"><label>Points Per Win</label><input class="form-control" id="trPts" type="number" min="1" max="10" value="' + esc(tr.pointsPerWin || 2) + '" /></div>' +
+      '<div class="form-field full"><label>Authorisation Password (for this tournament only)</label><input class="form-control" id="trPassword" type="text" value="' + esc(getTournamentPassword(ui.state)) + '" required /></div>' +
       '<div class="form-field full"><button class="btn btn-primary" style="align-self:flex-start;" type="submit">Save Tournament Settings</button></div>' +
       "</form></div></div>" +
       '<div class="card"><div class="card-header"><h3 class="card-header-title">Data Backup &amp; Reset</h3></div>' +
@@ -3284,7 +3402,7 @@
       '<button class="btn btn-warning" type="button" id="loadDemoBtn">Reload MDL Teams &amp; Squads</button>' +
       '<button class="btn btn-danger" type="button" id="clearAllBtn">Clear Active Tournament</button>' +
       "</div>" +
-      '<div style="padding:0 14px 14px;font-size:12px;color:var(--text-muted);">Authorisation password: <strong>2590</strong>. Different devices can score different matches &amp; tournaments simultaneously and sync live!</div></div>'
+      '<div style="padding:0 14px 14px;font-size:12px;color:var(--text-muted);">Each tournament has its own Authorisation Password. Share the link so viewers can watch live without editing access.</div></div>'
     );
   }
 
@@ -3456,11 +3574,18 @@
     if (trForm) {
       trForm.onsubmit = function (e) {
         e.preventDefault();
+        var newPw = (document.getElementById("trPassword").value || "").trim();
+        if (!newPw) {
+          showToast("Authorisation password cannot be empty", "warn");
+          return;
+        }
         ui.state.tournament.name = document.getElementById("trName").value.trim() || "Cricket Tournament";
         ui.state.tournament.subtitle = document.getElementById("trSub").value.trim();
-        ui.state.tournament.defaultOvers = Math.max(1, Number(document.getElementById("trOvers").value) || 5);
+        ui.state.tournament.defaultOvers = Math.max(1, Number(document.getElementById("trOvers").value) || 6);
         ui.state.tournament.pointsPerWin = Math.max(1, Number(document.getElementById("trPts").value) || 2);
-        saveState();
+        ui.state.tournament.adminPassword = newPw;
+        unlockTournament(ui.state.id, newPw);
+        saveState("tournament");
         showToast("Tournament settings saved!");
         renderAll();
       };
@@ -3603,17 +3728,23 @@
         copySeriesShareLink(id);
         break;
       case "delete-tournament":
-        if (!requireAdmin()) break;
+        if (!isTournamentUnlocked(id)) {
+          showToast("Enter that tournament's authorisation password to delete it", "error");
+          if (id !== ui.activeTournamentId) selectTournament(id);
+          openLoginModal();
+          break;
+        }
         if (ui.store.tournaments.length <= 1) {
           showToast("Keep at least 1 tournament", "warn");
           break;
         }
         if (confirm("Delete this entire tournament and all its matches?")) {
           ui.store.tournaments = ui.store.tournaments.filter(function (t) { return t.id !== id; });
+          lockTournament(id);
           if (ui.activeTournamentId === id) {
             selectTournament(ui.store.tournaments[0].id, true);
           }
-          saveState("store");
+          saveState("delete_tournament", id);
           showToast("Tournament deleted");
           renderAll();
         }

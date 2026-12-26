@@ -1201,7 +1201,8 @@ window.CRIC_ADMIN_PASSWORD = "2590";
         defaultOvers: 6,
         pointsPerWin: 2,
         groupAName: "GROUP A",
-        groupBName: "GROUP B"
+        groupBName: "GROUP B",
+        adminPassword: "2590"
       },
       teams: teams,
       matches: matches
@@ -1220,7 +1221,8 @@ window.CRIC_ADMIN_PASSWORD = "2590";
         defaultOvers: Number(o.defaultOvers) || 6,
         pointsPerWin: Number(o.pointsPerWin) || 2,
         groupAName: o.groupAName || "GROUP A",
-        groupBName: o.groupBName || "GROUP B"
+        groupBName: o.groupBName || "GROUP B",
+        adminPassword: String(o.adminPassword || "2590")
       },
       teams: Array.isArray(o.teams) ? o.teams : [],
       matches: Array.isArray(o.matches) ? o.matches : []
@@ -1268,7 +1270,8 @@ window.CRIC_ADMIN_PASSWORD = "2590";
             defaultOvers: 6,
             pointsPerWin: 2,
             groupAName: "GROUP A",
-            groupBName: "GROUP B"
+            groupBName: "GROUP B",
+            adminPassword: "2590"
           }, tr.tournament || {}),
           teams: hydrateTeams(Array.isArray(tr.teams) ? tr.teams : []),
           matches: Array.isArray(tr.matches) ? tr.matches : []
