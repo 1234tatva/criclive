@@ -12,6 +12,8 @@
   var LEGACY_KEY = "criclive_mdl_v2";
   var ACTIVE_TID_KEY = "criclive_active_tid";
   var SESSION_PW_KEY = "criclive_admin_pw";
+  var CLOUD_URL_KEY = "criclive_cloud_url";
+  var CLOUD_ROOT = "criclive_v3";
 
   var ui = {
     store: null,
@@ -28,6 +30,12 @@
     activeScorerMatchId: null,
     isAdmin: sessionStorage.getItem(SESSION_PW_KEY) === ADMIN_PW,
     serverMode: false,
+    cloudMode: false,
+    cloudSeeded: false,
+    cloudUrl: "",
+    cloudStream: null,
+    lastCloudUpdatedAt: 0,
+    cloudPushTimer: null,
     pollTimer: null,
     bc: typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("criclive_sync") : null,
     needsNextBatterForMatch: null,
@@ -105,14 +113,280 @@
     document.getElementById("modalCard").innerHTML = "";
   }
 
-  /* ---------- Persistence & Multi-Device Live Sync ---------- */
-  function getUrlTournamentId() {
+  /* ---------- Persistence & Multi-Device Cloud / Server Live Sync ---------- */
+  function getUrlParam(name) {
     try {
       var params = new URLSearchParams(location.search || "");
-      return params.get("t") || "";
+      return params.get(name) || "";
     } catch (e) {
       return "";
     }
+  }
+
+  function getUrlTournamentId() {
+    return getUrlParam("t");
+  }
+
+  function normalizeCloudUrl(raw) {
+    var s = String(raw || "").trim();
+    if (!s) return "";
+    // Remove trailing slash or .json suffix if user pasted a leaf path
+    s = s.replace(/\/+$/, "").replace(/\.json$/i, "").replace(/\/criclive_v3$/i, "");
+    if (!/^https?:\/\//i.test(s)) return "";
+    return s;
+  }
+
+  function resolveCloudUrl() {
+    var fromUrl = normalizeCloudUrl(getUrlParam("sync"));
+    if (fromUrl) {
+      try { localStorage.setItem(CLOUD_URL_KEY, fromUrl); } catch (e) {}
+      return fromUrl;
+    }
+    var fromConfig = normalizeCloudUrl(window.CRIC_CLOUD_SYNC_URL || "");
+    if (fromConfig) return fromConfig;
+    try {
+      return normalizeCloudUrl(localStorage.getItem(CLOUD_URL_KEY) || "");
+    } catch (e) {
+      return "";
+    }
+  }
+
+  // Convert arrays with string IDs into keyed objects for conflict-free Firebase writes
+  function toArray(val) {
+    if (Array.isArray(val)) return val.filter(function (x) { return x != null; });
+    if (val && typeof val === "object") {
+      return Object.keys(val).map(function (k) { return val[k]; }).filter(function (x) { return x != null; });
+    }
+    return [];
+  }
+
+  function toCloudTournament(tr) {
+    var matchesMap = {};
+    toArray(tr.matches).forEach(function (m) {
+      if (m && m.id) matchesMap[m.id] = m;
+    });
+    return {
+      id: tr.id,
+      version: 3,
+      updatedAt: tr.updatedAt || Date.now(),
+      tournament: tr.tournament || {},
+      teams: toArray(tr.teams),
+      matches: matchesMap
+    };
+  }
+
+  function toCloudStore(store) {
+    var trMap = {};
+    toArray(store.tournaments).forEach(function (tr) {
+      if (tr && tr.id) trMap[tr.id] = toCloudTournament(tr);
+    });
+    return {
+      version: 3,
+      updatedAt: store.updatedAt || Date.now(),
+      activeTournamentId: store.activeTournamentId || (store.tournaments[0] ? store.tournaments[0].id : ""),
+      tournaments: trMap
+    };
+  }
+
+  function fromCloudStore(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    var trList = toArray(raw.tournaments).map(function (tr) {
+      var teams = toArray(tr.teams).map(function (tm) {
+        return Object.assign({}, tm, { players: toArray(tm.players) });
+      });
+      var matches = toArray(tr.matches).map(function (m) {
+        var inns = toArray(m.innings).map(function (inn) {
+          return Object.assign({}, inn, { balls: toArray(inn.balls) });
+        });
+        return Object.assign({}, m, { innings: inns });
+      }).sort(function (a, b) {
+        return (Number(a.matchNo) || 0) - (Number(b.matchNo) || 0);
+      });
+      return {
+        id: tr.id,
+        version: 3,
+        updatedAt: tr.updatedAt || raw.updatedAt || Date.now(),
+        tournament: tr.tournament || {},
+        teams: teams,
+        matches: matches
+      };
+    });
+    if (!trList.length) return null;
+    return E.normalizeStore({
+      version: 3,
+      updatedAt: raw.updatedAt || Date.now(),
+      activeTournamentId: raw.activeTournamentId || trList[0].id,
+      tournaments: trList
+    });
+  }
+
+  function pushToCloud(scope, matchId) {
+    if (!ui.cloudMode || !ui.cloudUrl || !ui.isAdmin) return Promise.resolve(false);
+    var tr = getActiveTournament();
+    var now = Date.now();
+    var base = ui.cloudUrl + "/" + CLOUD_ROOT;
+    var targetUrl = base + ".json";
+    var bodyObj = null;
+
+    // If the cloud DB hasn't been seeded with the full store yet, always push the full store first
+    var effectiveScope = ui.cloudSeeded ? scope : "store";
+
+    if (effectiveScope === "match" && tr && matchId) {
+      var mObj = (tr.matches || []).find(function (m) { return m.id === matchId; });
+      if (mObj) {
+        targetUrl = base + "/tournaments/" + encodeURIComponent(tr.id) + "/matches/" + encodeURIComponent(matchId) + ".json";
+        bodyObj = mObj;
+      }
+    } else if (effectiveScope === "tournament" && tr) {
+      targetUrl = base + "/tournaments/" + encodeURIComponent(tr.id) + ".json";
+      bodyObj = toCloudTournament(tr);
+    }
+
+    if (!bodyObj) {
+      targetUrl = base + ".json";
+      bodyObj = toCloudStore(ui.store);
+    }
+
+    ui.lastCloudUpdatedAt = now;
+    return fetch(targetUrl, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(bodyObj)
+    }).then(function (res) {
+      if (!res.ok) {
+        var err = new Error("HTTP " + res.status);
+        err.status = res.status;
+        throw err;
+      }
+      ui.cloudSeeded = true;
+      // Touch updatedAt so every viewer stream refreshes immediately
+      return fetch(base + "/updatedAt.json", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(now)
+      });
+    }).then(function () {
+      updateSyncBadge("cloud");
+      return true;
+    }).catch(function (err) {
+      updateSyncBadge("error");
+      if (err && (err.status === 401 || err.status === 403)) {
+        showToast("Firebase Rules blocked write (" + err.status + "). Set .read & .write to true in Firebase Rules!", "error");
+      } else {
+        showToast("Cloud sync failed — check internet / Firebase URL", "error");
+      }
+      return false;
+    });
+  }
+
+  function fetchCloudStore(forceApply) {
+    if (!ui.cloudMode || !ui.cloudUrl) return Promise.resolve(false);
+    var url = ui.cloudUrl + "/" + CLOUD_ROOT + ".json";
+    return fetch(url, { cache: "no-store" })
+      .then(function (r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      })
+      .then(function (remote) {
+        if (!remote) {
+          ui.cloudSeeded = false;
+          // Empty cloud DB: if admin, seed it immediately
+          if (ui.isAdmin && forceApply) {
+            pushToCloud("store");
+          }
+          updateSyncBadge("cloud");
+          return false;
+        }
+        var remoteTs = Number(remote.updatedAt) || 0;
+        var normalized = fromCloudStore(remote);
+        if (!normalized) {
+          ui.cloudSeeded = false;
+          return false;
+        }
+        ui.cloudSeeded = true;
+        if (!forceApply && remoteTs <= (ui.lastCloudUpdatedAt || 0)) {
+          return false;
+        }
+        // Avoid interrupting active typing inside Admin forms (except Live Scorer)
+        var activeTag = (document.activeElement && document.activeElement.tagName) || "";
+        if (!forceApply && ui.isAdmin && ui.activeTab === "admin" && ui.adminTab !== "scorer" &&
+            (activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT")) {
+          return false;
+        }
+        var keepTid = ui.activeTournamentId;
+        ui.store = normalized;
+        ui.lastCloudUpdatedAt = remoteTs || Date.now();
+        if (keepTid && ui.store.tournaments.some(function (t) { return t.id === keepTid; })) {
+          ui.activeTournamentId = keepTid;
+        }
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(ui.store)); } catch (e) {}
+        ensureDefaultSelections();
+        updateSyncBadge("cloud");
+        renderAll();
+        return true;
+      })
+      .catch(function () {
+        updateSyncBadge("error");
+        return false;
+      });
+  }
+
+  function stopCloudListeners() {
+    if (ui.cloudStream) {
+      try { ui.cloudStream.close(); } catch (e) {}
+      ui.cloudStream = null;
+    }
+    if (ui.pollTimer) {
+      clearInterval(ui.pollTimer);
+      ui.pollTimer = null;
+    }
+  }
+
+  function startCloudLiveSync(dbUrl, skipInitialFetch) {
+    stopCloudListeners();
+    var clean = normalizeCloudUrl(dbUrl);
+    if (!clean) return;
+    ui.cloudUrl = clean;
+    ui.cloudMode = true;
+    ui.serverMode = false;
+
+    if (!skipInitialFetch) {
+      fetchCloudStore(true);
+    }
+
+    // Primary: real-time SSE stream on updatedAt.json (instant push to all phones!)
+    if (typeof EventSource !== "undefined") {
+      try {
+        var es = new EventSource(clean + "/" + CLOUD_ROOT + "/updatedAt.json");
+        es.addEventListener("put", function (ev) {
+          try {
+            var msg = JSON.parse(ev.data || "{}");
+            var ts = Number(msg.data) || 0;
+            if (ts && ts > (ui.lastCloudUpdatedAt || 0)) {
+              fetchCloudStore(false);
+            }
+          } catch (err) {}
+        });
+        es.onerror = function () {
+          // Fallback polling below keeps sync alive seamlessly
+        };
+        ui.cloudStream = es;
+      } catch (e) {}
+    }
+
+    // Fallback: ultra-light 2.5s poll of updatedAt.json (~15 bytes)
+    ui.pollTimer = setInterval(function () {
+      if (!ui.cloudMode || !ui.cloudUrl) return;
+      fetch(ui.cloudUrl + "/" + CLOUD_ROOT + "/updatedAt.json", { cache: "no-store" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (ts) {
+          var num = Number(ts) || 0;
+          if (num && num > (ui.lastCloudUpdatedAt || 0)) {
+            fetchCloudStore(false);
+          }
+        })
+        .catch(function () {});
+    }, 2500);
   }
 
   function selectTournament(tid, skipRender) {
@@ -164,6 +438,11 @@
       } catch (e) { /* ignore */ }
     }
 
+    if (ui.cloudMode && ui.isAdmin && scope !== "skipServer") {
+      pushToCloud(scope || "tournament", matchId);
+      return;
+    }
+
     if (ui.serverMode && ui.isAdmin && scope !== "skipServer") {
       var pw = sessionStorage.getItem(SESSION_PW_KEY) || "";
       var endpoint = "/api/state";
@@ -202,15 +481,26 @@
     var badge = document.getElementById("syncBadge");
     var text = document.getElementById("syncText");
     if (!badge || !text) return;
-    if (mode === "server") {
+    if (mode === "cloud") {
+      badge.classList.remove("offline");
+      text.textContent = "CLOUD LIVE";
+      badge.title = "Real-time cross-device cloud sync active";
+    } else if (mode === "server") {
       badge.classList.remove("offline");
       text.textContent = "LIVE SERVER";
+      badge.title = "Connected to local Wi-Fi live server";
     } else if (mode === "error") {
       badge.classList.add("offline");
       text.textContent = "SYNC WARN";
+      badge.title = "Sync warning — click to check Cloud Live Sync settings";
+    } else if (location.hostname && location.hostname.indexOf("github.io") !== -1) {
+      badge.classList.add("offline");
+      text.textContent = "LOCAL ONLY";
+      badge.title = "Click to enable cross-device Cloud Live Sync";
     } else {
       badge.classList.remove("offline");
       text.textContent = "LIVE SYNC";
+      badge.title = "Same-device tab sync — click to enable Cloud Live Sync";
     }
   }
 
@@ -231,7 +521,7 @@
     // Cross-tab instant live sync (works even from file://)
     if (ui.bc) {
       ui.bc.onmessage = function () {
-        if (!ui.serverMode) {
+        if (!ui.serverMode && !ui.cloudMode) {
           ui.store = loadLocalStore();
           ensureDefaultSelections();
           renderAll();
@@ -239,15 +529,24 @@
       };
     }
     window.addEventListener("storage", function (ev) {
-      if (ev.key === STORAGE_KEY && !ui.serverMode) {
+      if (ev.key === STORAGE_KEY && !ui.serverMode && !ui.cloudMode) {
         ui.store = loadLocalStore();
         ensureDefaultSelections();
         renderAll();
       }
     });
 
-    // Detect if served by live HTTP server (server.ps1)
-    if (location.protocol === "http:" || location.protocol === "https:") {
+    // Priority 1: Cloud Live Sync (Firebase Realtime DB — works on GitHub Pages & all phones!)
+    var cloudUrl = resolveCloudUrl();
+    if (cloudUrl) {
+      updateSyncBadge("cloud");
+      startCloudLiveSync(cloudUrl);
+      return;
+    }
+
+    // Priority 2: Local Windows server.ps1 API (skip probe on github.io to avoid 404 noise)
+    var isGithubPages = !!(location.hostname && location.hostname.indexOf("github.io") !== -1);
+    if (!isGithubPages && (location.protocol === "http:" || location.protocol === "https:")) {
       fetch("/api/state", { cache: "no-store" })
         .then(function (r) {
           if (!r.ok) throw new Error("no api");
@@ -347,6 +646,9 @@
         if (ui.serverMode && ui.serverNeedsSeed) {
           ui.serverNeedsSeed = false;
           saveState();
+        }
+        if (ui.cloudMode && !ui.cloudSeeded) {
+          pushToCloud("store");
         }
         switchTab("admin");
         renderHeader();
@@ -2807,15 +3109,62 @@
   /* ----- Admin Sub-tab 4: Tournaments & Series Manager ----- */
   function copySeriesShareLink(tid) {
     var url = location.href.split("?")[0].split("#")[0] + "?t=" + encodeURIComponent(tid || ui.activeTournamentId);
+    if (ui.cloudMode && ui.cloudUrl) {
+      url += "&sync=" + encodeURIComponent(ui.cloudUrl);
+    }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(url).then(function () {
-        showToast("Tournament link copied!");
+        showToast(ui.cloudMode ? "Live Sync tournament link copied!" : "Tournament link copied!");
       }).catch(function () {
         prompt("Copy this tournament link:", url);
       });
     } else {
       prompt("Copy this tournament link:", url);
     }
+  }
+
+  function downloadSyncConfigFile(dbUrl) {
+    var clean = normalizeCloudUrl(dbUrl || ui.cloudUrl || "");
+    var code =
+      "/* CricLive — Cloud Live Sync Configuration (For GitHub Pages / Multi-Device) */\n" +
+      "window.CRIC_CLOUD_SYNC_URL = " + JSON.stringify(clean) + ";\n";
+    var blob = new Blob([code], { type: "application/javascript" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "sync-config.js";
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("Downloaded sync-config.js — upload it to your GitHub repo!");
+  }
+
+  function openSyncStatusModal() {
+    if (ui.isAdmin) {
+      ui.adminTab = "settings";
+      switchTab("admin");
+      setTimeout(function () {
+        var card = document.getElementById("cloudSyncCard");
+        if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 60);
+      return;
+    }
+    var statusText = ui.cloudMode
+      ? "🟢 <strong>CLOUD LIVE</strong> — Real-time cross-device sync is active across phones and laptops."
+      : ui.serverMode
+        ? "🟢 <strong>LIVE SERVER</strong> — Connected to your local Wi-Fi server."
+        : "🟡 <strong>LOCAL ONLY</strong> — Live cross-device sync is not connected yet. Ask the organiser to open a shared Live Sync link or configure <code>sync-config.js</code> on GitHub Pages.";
+    openModal(
+      "Live Sync Status",
+      '<p style="margin-top:0;font-size:13.5px;line-height:1.5;">' + statusText + "</p>" +
+      '<p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:0;">Are you the organiser? Log in with the authorisation password to connect Firebase Realtime Database for instant live syncing on GitHub Pages.</p>',
+      '<button class="btn" type="button" id="ssCloseBtn">Close</button>' +
+      '<button class="btn btn-primary" type="button" id="ssLoginBtn">Admin Log In</button>'
+    );
+    document.getElementById("ssCloseBtn").onclick = closeModal;
+    document.getElementById("ssLoginBtn").onclick = function () {
+      closeModal();
+      openLoginModal();
+    };
   }
 
   function openNewTournamentModal() {
@@ -2886,7 +3235,36 @@
       );
     }).join("");
 
+    var savedCloudUrl = ui.cloudUrl || resolveCloudUrl() || "";
+    var cloudStatusBadge = ui.cloudMode
+      ? '<span class="badge badge-completed">● Connected Live</span>'
+      : ui.serverMode
+        ? '<span class="badge badge-completed">● Local Server</span>'
+        : '<span class="badge badge-upcoming">Not Connected</span>';
+
+    var cloudSyncCard =
+      '<div class="card" id="cloudSyncCard"><div class="card-header"><h3 class="card-header-title">🌐 Cloud Live Sync (GitHub Pages &amp; All Devices)</h3>' + cloudStatusBadge + '</div>' +
+      '<div style="padding:14px;">' +
+      '<p style="margin-top:0;font-size:12.8px;color:var(--text-secondary);">GitHub Pages is static, so to sync live scoring across <strong>different phones/devices</strong> instantly, connect a free <strong>Firebase Realtime Database</strong> URL:</p>' +
+      '<ol style="margin:6px 0 12px;padding-left:18px;font-size:12.5px;color:var(--text-secondary);line-height:1.6;">' +
+      '<li>Open <strong>console.firebase.google.com</strong> → Create free project</li>' +
+      '<li>Go to <strong>Build → Realtime Database → Create Database</strong> (choose <strong>Start in test mode</strong>)</li>' +
+      '<li>Copy your Database URL (e.g. <code>https://my-criclive-default-rtdb.firebaseio.com</code>) &amp; paste below</li>' +
+      '</ol>' +
+      '<form id="cloudSyncForm" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">' +
+      '<input class="form-control" id="cloudUrlInput" type="url" style="flex:1;min-width:220px;" placeholder="https://your-project-default-rtdb.firebaseio.com" value="' + esc(savedCloudUrl) + '" required />' +
+      '<button class="btn btn-primary" type="submit">Connect &amp; Push Live</button>' +
+      (ui.cloudMode ? '<button class="btn btn-danger" type="button" id="cloudDisconnectBtn">Disconnect</button>' : '') +
+      '</form>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+      '<button class="btn btn-sm" type="button" id="copyLiveLinkBtn"' + (ui.cloudMode ? '' : ' disabled') + '>🔗 Copy Live Sync Link</button>' +
+      '<button class="btn btn-sm" type="button" id="dlSyncConfigBtn"' + (savedCloudUrl ? '' : ' disabled') + '>⬇ Download sync-config.js (for GitHub)</button>' +
+      '</div>' +
+      '<div style="font-size:11.5px;color:var(--text-muted);margin-top:8px;">Upload <code>sync-config.js</code> into your GitHub repo so every visitor opening <strong>https://1234tatva.github.io/criclive/</strong> auto-connects to live scoring!</div>' +
+      '</div></div>';
+
     return (
+      cloudSyncCard +
       '<div class="card"><div class="card-header"><h3 class="card-header-title">All Tournaments &amp; Series (' + allTr.length + ')</h3>' +
       '<button class="btn btn-primary btn-sm" type="button" data-action="new-tournament">+ New Tournament</button></div>' +
       seriesRows +
@@ -3022,6 +3400,56 @@
         }
       };
     });
+
+    // Cloud Live Sync (Firebase Realtime DB for GitHub Pages)
+    var cloudForm = document.getElementById("cloudSyncForm");
+    if (cloudForm) {
+      cloudForm.onsubmit = function (e) {
+        e.preventDefault();
+        var raw = (document.getElementById("cloudUrlInput").value || "").trim();
+        var clean = normalizeCloudUrl(raw);
+        if (!clean) {
+          showToast("Enter a valid https:// Firebase Realtime Database URL", "error");
+          return;
+        }
+        try { localStorage.setItem(CLOUD_URL_KEY, clean); } catch (err) {}
+        ui.cloudUrl = clean;
+        ui.cloudMode = true;
+        ui.serverMode = false;
+        updateSyncBadge("cloud");
+        pushToCloud("store").then(function (ok) {
+          if (ok) {
+            startCloudLiveSync(clean, true);
+            showToast("Cloud Live Sync connected! Share link or upload sync-config.js.", "info");
+            renderAll();
+          }
+        });
+      };
+    }
+    var cloudDiscBtn = document.getElementById("cloudDisconnectBtn");
+    if (cloudDiscBtn) {
+      cloudDiscBtn.onclick = function () {
+        if (!confirm("Disconnect Cloud Live Sync on this device?")) return;
+        stopCloudListeners();
+        ui.cloudMode = false;
+        ui.cloudUrl = "";
+        try { localStorage.removeItem(CLOUD_URL_KEY); } catch (err) {}
+        updateSyncBadge("local");
+        showToast("Disconnected from Cloud Live Sync");
+        renderAll();
+      };
+    }
+    var copyLiveBtn = document.getElementById("copyLiveLinkBtn");
+    if (copyLiveBtn) {
+      copyLiveBtn.onclick = function () { copySeriesShareLink(ui.activeTournamentId); };
+    }
+    var dlCfgBtn = document.getElementById("dlSyncConfigBtn");
+    if (dlCfgBtn) {
+      dlCfgBtn.onclick = function () {
+        var inp = document.getElementById("cloudUrlInput");
+        downloadSyncConfigFile((inp && inp.value) || ui.cloudUrl);
+      };
+    }
 
     // Tournament Settings Form
     var trForm = document.getElementById("tourneyForm");
@@ -3327,6 +3755,10 @@
   /* ---------- Bootstrap ---------- */
   document.addEventListener("DOMContentLoaded", function () {
     document.getElementById("brandHome").onclick = function () { switchTab("matches"); };
+    var syncBadgeEl = document.getElementById("syncBadge");
+    if (syncBadgeEl) {
+      syncBadgeEl.onclick = function () { openSyncStatusModal(); };
+    }
     var tSwitcher = document.getElementById("tournamentSwitcher");
     if (tSwitcher) {
       tSwitcher.onchange = function () { selectTournament(this.value); };
