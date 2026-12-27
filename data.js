@@ -314,8 +314,44 @@ window.CRIC_ADMIN_PASSWORD = "2590";
     }
 
     var rules = getTournamentRules(state);
+    var seenBatters = {};
+    var prevBallBowlerId = null;
+    function formatBatterHandLabel(team, pid) {
+      var p = getPlayer(team, pid);
+      if (!p) return "Batter";
+      var prof = getPlayerProfile(p.name) || {};
+      var hand = String(p.handedness || prof.hand || "").trim();
+      if (/left/i.test(hand)) return "Left-handed batter";
+      if (/right/i.test(hand)) return "Right-handed batter";
+      return "Batter";
+    }
+    function formatBowlerArmLabel(team, pid) {
+      var p = getPlayer(team, pid);
+      if (!p) return "Bowler";
+      var prof = getPlayerProfile(p.name) || {};
+      var style = String(p.bowlingStyle || prof.bowl || "").trim();
+      if (style) return style.replace(/\b\w/g, function (c) { return c.toUpperCase(); }) + " bowler";
+      return "Bowler";
+    }
     for (var i = 0; i < balls.length; i++) {
       var ball = balls[i];
+      var ballEvents = [];
+      if (currentOver.balls.length === 0 && ball.bowlerId && ball.bowlerId !== prevBallBowlerId) {
+        var bwPlayerObj = getPlayer(bowlTeam, ball.bowlerId);
+        var bwLbl = formatBowlerArmLabel(bowlTeam, ball.bowlerId);
+        ballEvents.push("🎯 " + (bwPlayerObj ? bwPlayerObj.name : "Bowler") + " (" + bwLbl + ") is into the attack!");
+      }
+      if (ball.strikerId && !seenBatters[ball.strikerId]) {
+        seenBatters[ball.strikerId] = true;
+        var stObj = getPlayer(batTeam, ball.strikerId);
+        ballEvents.push("🏏 " + (stObj ? stObj.name : "Batter") + " (" + formatBatterHandLabel(batTeam, ball.strikerId) + ") arrives at the crease!");
+      }
+      if (ball.nonStrikerId && !seenBatters[ball.nonStrikerId]) {
+        seenBatters[ball.nonStrikerId] = true;
+        var nstObj = getPlayer(batTeam, ball.nonStrikerId);
+        ballEvents.push("🏏 " + (nstObj ? nstObj.name : "Batter") + " (" + formatBatterHandLabel(batTeam, ball.nonStrikerId) + ") arrives at the crease!");
+      }
+      if (ball.bowlerId) prevBallBowlerId = ball.bowlerId;
       var legalBefore = legalBalls;
       var legal = isLegalDelivery(ball);
       var baseTotal = ballTotalRuns(ball);
@@ -391,6 +427,7 @@ window.CRIC_ADMIN_PASSWORD = "2590";
         isPowerBall: isPB,
         powerBonus: powerBonus,
         teamRuns: tot,
+        events: ballEvents,
         commentary: generateCommentary(ball, batTeam, bowlTeam, legalBefore, state)
       });
       currentOver.balls.push(enrichedBall);

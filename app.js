@@ -1427,12 +1427,18 @@
             '<span class="over-summary-right">' + (bwl ? esc(bwl.name) + " · " : "") + ov.runs + " runs, " + ov.wickets + " wkt · " + esc(batTeam ? batTeam.code : "") + " " + ov.totalRunsAfter + "-" + ov.totalWicketsAfter + "</span>" +
             "</div>" +
             ballsRev.map(function (bl) {
+              var evHtml = (bl.events && bl.events.length)
+                ? bl.events.map(function (ev) {
+                    return '<div class="commentary-event-line" style="padding:5px 14px;font-size:12px;font-weight:700;color:var(--brand-dark);background:#f0fdf9;border-top:1px dashed var(--border-light);">' + esc(ev) + "</div>";
+                  }).join("")
+                : "";
               return (
                 '<div class="commentary-line">' +
                 '<span class="comm-over-num">' + esc(bl.overRef) + "</span>" +
                 '<span class="ball-pill ' + bl.badgeClass + '" style="min-width:22px;height:22px;font-size:10px;">' + esc(bl.badgeLabel) + "</span>" +
                 '<span class="comm-text">' + esc(bl.commentary) + "</span>" +
-                "</div>"
+                "</div>" +
+                evHtml
               );
             }).join("") +
             "</div>"
@@ -1465,7 +1471,6 @@
       '<div class="sc-summary-row"><span class="sc-summary-label">Extras</span><span><strong>' + sc.extras.total + "</strong> (" + extrasDetail + ")</span></div>" +
       '<div class="sc-summary-row total-row"><span>Total</span><span>' + sc.runs + "-" + sc.wickets + ' <span style="font-weight:500;color:var(--text-secondary);font-size:12.5px;">(' + sc.oversText + " Ov, RR: " + sc.runRate + ")</span></span></div>" +
       yetToBatHtml +
-      fowHtml +
       "</div>" +
       '<div class="card">' +
       '<div class="card-header"><h3 class="card-header-title">Bowling</h3></div>' +
@@ -1473,6 +1478,7 @@
       "<thead><tr><th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>NB</th><th>WD</th><th>ECO</th></tr></thead>" +
       "<tbody>" + (bowlingRows || '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:16px;">No bowlers yet</td></tr>') + "</tbody>" +
       "</table></div></div>" +
+      (fowHtml ? '<div class="card">' + fowHtml + "</div>" : "") +
       '<div class="card">' +
       '<div class="card-header"><h3 class="card-header-title">Ball-by-Ball Commentary</h3><span style="font-size:12px;color:var(--text-muted);">6 legal balls per over</span></div>' +
       commentaryHtml +
@@ -1485,39 +1491,8 @@
   function renderLeaderboardView() {
     var container = document.getElementById("leaderboardView");
     var lb = E.computeLeaderboard(ui.state);
-    var topMvp = lb.mvp[0];
-    var topRuns = lb.mostRuns[0];
-    var topWkts = lb.mostWickets[0];
-    var topFld = lb.mostFielding[0];
 
     var html =
-      '<div class="leader-heroes">' +
-      '<div class="hero-stat-card mvp">' +
-      '<span class="hero-label">🏆 MVP · Man of the Series</span>' +
-      '<span class="hero-player">' + esc(topMvp && topMvp.totalImpact > 0 ? topMvp.name : "—") + "</span>" +
-      '<span class="hero-value">' + (topMvp && topMvp.totalImpact > 0 ? topMvp.totalImpact.toFixed(1) + " pts" : "0 pts") + "</span>" +
-      '<span class="hero-sub">' + esc(topMvp && topMvp.totalImpact > 0 ? topMvp.teamName + " · " + topMvp.motmCount + " MOTM" : "AI Impact across matches") + "</span>" +
-      "</div>" +
-      '<div class="hero-stat-card runs">' +
-      '<span class="hero-label">Most Runs</span>' +
-      '<span class="hero-player">' + esc(topRuns && topRuns.runs > 0 ? topRuns.name : "—") + "</span>" +
-      '<span class="hero-value">' + (topRuns && topRuns.runs > 0 ? topRuns.runs + " runs" : "0 runs") + "</span>" +
-      '<span class="hero-sub">' + esc(topRuns && topRuns.runs > 0 ? topRuns.teamName + " · SR " + topRuns.batSR.toFixed(1) : "Waiting for matches") + "</span>" +
-      "</div>" +
-      '<div class="hero-stat-card wickets">' +
-      '<span class="hero-label">Most Wickets</span>' +
-      '<span class="hero-player">' + esc(topWkts && topWkts.wickets > 0 ? topWkts.name : "—") + "</span>" +
-      '<span class="hero-value">' + (topWkts && topWkts.wickets > 0 ? topWkts.wickets + " wkts" : "0 wkts") + "</span>" +
-      '<span class="hero-sub">' + esc(topWkts && topWkts.wickets > 0 ? topWkts.teamName + " · Eco " + topWkts.bowlEco.toFixed(2) : "Waiting for matches") + "</span>" +
-      "</div>" +
-      '<div class="hero-stat-card fielding">' +
-      '<span class="hero-label">Most Catches &amp; Run-Outs</span>' +
-      '<span class="hero-player">' + esc(topFld && topFld.fieldingTotal > 0 ? topFld.name : "—") + "</span>" +
-      '<span class="hero-value">' + (topFld && topFld.fieldingTotal > 0 ? topFld.fieldingTotal + " dismissals" : "0") + "</span>" +
-      '<span class="hero-sub">' + esc(topFld && topFld.fieldingTotal > 0 ? topFld.catches + "C · " + topFld.runOuts + "RO · " + topFld.stumpings + "ST" : "Waiting for matches") + "</span>" +
-      "</div></div>";
-
-    html +=
       '<div class="filter-row">' +
       '<div class="pill-group">' +
       '<button class="pill-btn' + (ui.leaderTab === "mvp" ? " active" : "") + '" data-action="leader-tab" data-tab="mvp" type="button">🏆 MVP (Series)</button>' +
