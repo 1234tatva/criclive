@@ -1379,11 +1379,20 @@
       : "";
 
     var fowHtml = sc.fow.length
-      ? '<div class="sc-meta-block"><strong>Fall of Wickets</strong><div class="fow-list">' +
+      ? '<div class="table-scroll" style="border-top:1px solid var(--border-light);">' +
+        '<table class="sc-table fow-table">' +
+        '<thead><tr><th style="text-align:left;">Fall of Wickets</th><th>Score</th><th>Over</th></tr></thead>' +
+        '<tbody>' +
         sc.fow.map(function (f) {
-          return '<span class="fow-chip"><strong>' + f.wicketNum + "-" + f.runs + '</strong> (<span class="player-clickable" style="color:var(--player-link);font-weight:600;" data-action="view-player" data-team="' + esc(batTeam ? batTeam.id : "") + '" data-player="' + esc(f.playerId) + '">' + esc(f.playerName) + "</span>, " + f.over + ")</span>";
+          return (
+            "<tr>" +
+            '<td style="text-align:left;"><span class="batter-name player-clickable" data-action="view-player" data-team="' + esc(batTeam ? batTeam.id : "") + '" data-player="' + esc(f.playerId) + '">' + esc(f.playerName) + "</span></td>" +
+            '<td class="sc-runs-cell" style="font-variant-numeric:tabular-nums;">' + f.runs + "-" + f.wicketNum + "</td>" +
+            '<td style="font-variant-numeric:tabular-nums;color:var(--text-secondary);">' + esc(f.over) + "</td>" +
+            "</tr>"
+          );
         }).join("") +
-        "</div></div>"
+        "</tbody></table></div>"
       : "";
 
     // Bowling table

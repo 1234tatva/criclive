@@ -313,9 +313,6 @@ window.CRIC_ADMIN_PASSWORD = "2590";
       return bowlerMap[pid];
     }
 
-    if (innings.strikerId) ensureBatter(innings.strikerId);
-    if (innings.nonStrikerId) ensureBatter(innings.nonStrikerId);
-
     var rules = getTournamentRules(state);
     for (var i = 0; i < balls.length; i++) {
       var ball = balls[i];
@@ -440,6 +437,11 @@ window.CRIC_ADMIN_PASSWORD = "2590";
       currentOver.inProgress = true;
       overs.push(currentOver);
     }
+
+    // Register current crease batters AFTER the ball loop so batting order
+    // always stays locked: Openers -> 1 down -> 2 down -> etc.
+    if (innings.strikerId) ensureBatter(innings.strikerId);
+    if (innings.nonStrikerId) ensureBatter(innings.nonStrikerId);
 
     if (innings.strikerId && batterMap[innings.strikerId] && !batterMap[innings.strikerId].isOut) {
       batterMap[innings.strikerId].atCrease = true;
