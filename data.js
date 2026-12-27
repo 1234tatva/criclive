@@ -458,6 +458,32 @@ window.CRIC_ADMIN_PASSWORD = "2590";
         }
         currentOver.totalRunsAfter = runs;
         currentOver.totalWicketsAfter = wickets;
+        var snapBatters = [];
+        [ball.strikerId, ball.nonStrikerId].forEach(function (bid) {
+          var br = bid ? batterMap[bid] : null;
+          if (br && !br.isOut) {
+            snapBatters.push({
+              id: br.id,
+              name: br.name,
+              runs: br.runs,
+              balls: br.balls,
+              fours: br.fours,
+              sixes: br.sixes
+            });
+          }
+        });
+        currentOver.summary = {
+          runRate: legalBalls > 0 ? (runs / (legalBalls / 6)).toFixed(2) : "0.00",
+          batters: snapBatters,
+          bowler: bwl ? {
+            id: bwl.id,
+            name: bwl.name,
+            oversText: formatOvers(bwl.legalBalls),
+            maidens: bwl.maidens,
+            runs: bwl.runs,
+            wickets: bwl.wickets
+          } : null
+        };
         overs.push(currentOver);
         currentOver = {
           number: overs.length + 1,

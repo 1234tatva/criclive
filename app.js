@@ -1411,12 +1411,30 @@
       );
     }).join("");
 
-    // Ball-by-ball overs commentary (newest first)
+    // Ball-by-ball overs commentary (newest first) with End-of-Over updated Scorecard
     var oversReversed = sc.overs.slice().reverse();
     var commentaryHtml = oversReversed.length
       ? oversReversed.map(function (ov) {
           var bwl = E.getPlayer(sc.bowlTeam, ov.bowlerId);
           var ballsRev = ov.balls.slice().reverse();
+          var endOfOverCard = "";
+          if (!ov.inProgress && ov.summary) {
+            var sbHtml = (ov.summary.batters || []).map(function (sb) {
+              return '<span style="white-space:nowrap;"><strong>' + esc(sb.name) + "</strong> " + sb.runs + "(" + sb.balls + ")</span>";
+            }).join(" &nbsp;·&nbsp; ");
+            var bwSnap = ov.summary.bowler;
+            var bwHtml = bwSnap
+              ? '<span style="white-space:nowrap;">' + esc(bwSnap.name) + " <strong>" + bwSnap.wickets + "-" + bwSnap.runs + "</strong> (" + esc(bwSnap.oversText) + " ov)</span>"
+              : "";
+            endOfOverCard =
+              '<div class="over-end-summary" style="padding:10px 14px;background:#f8fafc;border-top:1px solid var(--border-light);border-bottom:1px solid var(--border-light);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;font-size:12px;">' +
+              '<div><strong style="color:var(--brand-dark);">END OF OVER ' + ov.number + "</strong> &nbsp;·&nbsp; " +
+              '<strong>' + esc(batTeam ? batTeam.code : "") + " " + ov.totalRunsAfter + "-" + ov.totalWicketsAfter + "</strong> (RR " + esc(ov.summary.runRate) + ")" +
+              (sbHtml ? '<div style="color:var(--text-secondary);margin-top:3px;">' + sbHtml + "</div>" : "") +
+              "</div>" +
+              (bwHtml ? '<div style="color:var(--text-secondary);text-align:right;">' + bwHtml + '<div style="font-size:11px;color:var(--text-muted);">' + ov.runs + " runs · " + ov.wickets + " wkt in over</div></div>" : "") +
+              "</div>";
+          }
           return (
             '<div class="over-card">' +
             '<div class="over-header">' +
@@ -1426,6 +1444,7 @@
             "</div>" +
             '<span class="over-summary-right">' + (bwl ? esc(bwl.name) + " · " : "") + ov.runs + " runs, " + ov.wickets + " wkt · " + esc(batTeam ? batTeam.code : "") + " " + ov.totalRunsAfter + "-" + ov.totalWicketsAfter + "</span>" +
             "</div>" +
+            endOfOverCard +
             ballsRev.map(function (bl) {
               var evHtml = (bl.events && bl.events.length)
                 ? bl.events.map(function (ev) {
@@ -1454,35 +1473,50 @@
       }
     }
 
+    var activeSection = ui.scorecardSection === "commentary" ? "commentary" : "scorecard";
+    var sectionSwitchHtml =
+      '<div class="pill-group" style="margin-bottom:12px;">' +
+      '<button class="pill-btn' + (activeSection === "scorecard" ? " active" : "") + '" data-action="scorecard-section" data-section="scorecard" type="button">Scorecard</button>' +
+      '<button class="pill-btn' + (activeSection === "commentary" ? " active" : "") + '" data-action="scorecard-section" data-section="commentary" type="button">Commentary</button>' +
+      "</div>";
+
+    var bodyHtml = activeSection === "commentary"
+      ? '<div class="card">' +
+        innTabs +
+        '<div class="scorecard-team-banner">' +
+        '<span class="sc-team-title" style="display:inline-flex;align-items:center;gap:10px;">' + teamChip(batTeam, "banner") + esc(batTeam ? batTeam.name : "Batting Team") + " · Commentary</span>" +
+        '<span class="sc-team-score">' + sc.runs + "-" + sc.wickets + " (" + sc.oversText + ")</span>" +
+        "</div>" +
+        commentaryHtml +
+        "</div>"
+      : '<div class="card">' +
+        innTabs +
+        '<div class="scorecard-team-banner">' +
+        '<span class="sc-team-title" style="display:inline-flex;align-items:center;gap:10px;">' + teamChip(batTeam, "banner") + esc(batTeam ? batTeam.name : "Batting Team") + (function () { var r = E.getTournamentRules(ui.state); return isLiveInn && E.isPowerBallDelivery(null, sc.legalBalls, ui.state) ? ' <span class="power-ball-chip">⚡ Power Ball ×' + r.powerBallMultiplier + "</span>" : ""; })() + "</span>" +
+        '<span class="sc-team-score">' + sc.runs + "-" + sc.wickets + " (" + sc.oversText + ")</span>" +
+        "</div>" +
+        '<div class="table-scroll"><table class="sc-table">' +
+        "<thead><tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr></thead>" +
+        "<tbody>" + (battingRows || '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:16px;">No batters yet</td></tr>') + "</tbody>" +
+        "</table></div>" +
+        '<div class="sc-summary-row"><span class="sc-summary-label">Extras</span><span><strong>' + sc.extras.total + "</strong> (" + extrasDetail + ")</span></div>" +
+        '<div class="sc-summary-row total-row"><span>Total</span><span>' + sc.runs + "-" + sc.wickets + ' <span style="font-weight:500;color:var(--text-secondary);font-size:12.5px;">(' + sc.oversText + " Ov, RR: " + sc.runRate + ")</span></span></div>" +
+        yetToBatHtml +
+        "</div>" +
+        '<div class="card">' +
+        '<div class="card-header"><h3 class="card-header-title">Bowling</h3></div>' +
+        '<div class="table-scroll"><table class="sc-table">' +
+        "<thead><tr><th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>NB</th><th>WD</th><th>ECO</th></tr></thead>" +
+        "<tbody>" + (bowlingRows || '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:16px;">No bowlers yet</td></tr>') + "</tbody>" +
+        "</table></div></div>" +
+        (fowHtml ? '<div class="card">' + fowHtml + "</div>" : "");
+
     container.innerHTML =
       selectorHtml +
       statusHeader +
       awardsCard +
-      '<div class="card">' +
-      innTabs +
-      '<div class="scorecard-team-banner">' +
-      '<span class="sc-team-title" style="display:inline-flex;align-items:center;gap:10px;">' + teamChip(batTeam, "banner") + esc(batTeam ? batTeam.name : "Batting Team") + (function () { var r = E.getTournamentRules(ui.state); return isLiveInn && E.isPowerBallDelivery(null, sc.legalBalls, ui.state) ? ' <span class="power-ball-chip">⚡ Power Ball ×' + r.powerBallMultiplier + "</span>" : ""; })() + "</span>" +
-      '<span class="sc-team-score">' + sc.runs + "-" + sc.wickets + " (" + sc.oversText + ")</span>" +
-      "</div>" +
-      '<div class="table-scroll"><table class="sc-table">' +
-      "<thead><tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr></thead>" +
-      "<tbody>" + (battingRows || '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:16px;">No batters yet</td></tr>') + "</tbody>" +
-      "</table></div>" +
-      '<div class="sc-summary-row"><span class="sc-summary-label">Extras</span><span><strong>' + sc.extras.total + "</strong> (" + extrasDetail + ")</span></div>" +
-      '<div class="sc-summary-row total-row"><span>Total</span><span>' + sc.runs + "-" + sc.wickets + ' <span style="font-weight:500;color:var(--text-secondary);font-size:12.5px;">(' + sc.oversText + " Ov, RR: " + sc.runRate + ")</span></span></div>" +
-      yetToBatHtml +
-      "</div>" +
-      '<div class="card">' +
-      '<div class="card-header"><h3 class="card-header-title">Bowling</h3></div>' +
-      '<div class="table-scroll"><table class="sc-table">' +
-      "<thead><tr><th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>NB</th><th>WD</th><th>ECO</th></tr></thead>" +
-      "<tbody>" + (bowlingRows || '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:16px;">No bowlers yet</td></tr>') + "</tbody>" +
-      "</table></div></div>" +
-      (fowHtml ? '<div class="card">' + fowHtml + "</div>" : "") +
-      '<div class="card">' +
-      '<div class="card-header"><h3 class="card-header-title">Ball-by-Ball Commentary</h3><span style="font-size:12px;color:var(--text-muted);">6 legal balls per over</span></div>' +
-      commentaryHtml +
-      "</div>";
+      sectionSwitchHtml +
+      bodyHtml;
   }
 
   /* ==========================================================================
@@ -3860,6 +3894,10 @@
         break;
       case "select-innings":
         ui.selectedInningsIdx = Number(el.getAttribute("data-idx")) || 0;
+        renderScorecardView();
+        break;
+      case "scorecard-section":
+        ui.scorecardSection = el.getAttribute("data-section") || "scorecard";
         renderScorecardView();
         break;
       case "leader-tab":
