@@ -642,21 +642,6 @@
       '<button class="btn btn-sm" id="bcsPreviewBtn" type="button">▶ Watch Live Preview</button>' +
       "</div>" +
       '<div style="width:100%;text-align:left;border-top:1px solid var(--border-light);padding-top:12px;">' +
-      '<label style="font-size:12px;font-weight:700;display:block;margin-bottom:6px;">↺ Send Instant Replay to All Viewers (1–15s)</label>' +
-      '<div style="display:flex;gap:6px;margin-bottom:8px;">' +
-      '<button class="btn btn-sm" style="flex:1;" data-admin-rp="5" type="button">5s</button>' +
-      '<button class="btn btn-sm" style="flex:1;" data-admin-rp="10" type="button">10s</button>' +
-      '<button class="btn btn-sm btn-primary" style="flex:1;" data-admin-rp="15" type="button">15s</button>' +
-      "</div>" +
-      '<div style="display:flex;align-items:center;gap:8px;">' +
-      '<input id="bcsRpSlider" type="range" min="1" max="15" value="10" style="flex:1;" />' +
-      '<strong id="bcsRpVal" style="min-width:28px;font-size:13px;">10s</strong>' +
-      '<button class="btn btn-warning btn-sm" id="bcsRpSendBtn" type="button">↺ Play Replay</button>' +
-      '<button class="btn btn-sm" id="bcsRpStopBtn" type="button">Live</button>' +
-      "</div>" +
-      '<div id="bcsRpStatus" style="font-size:11px;color:var(--text-muted);margin-top:4px;">Triggers the connected camera phone to replay the exact previous seconds to every viewer, then auto-returns to live.</div>' +
-      "</div>" +
-      '<div style="width:100%;text-align:left;border-top:1px solid var(--border-light);padding-top:12px;">' +
       '<label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Save Full Match Replay Link (shows "Watch Match" to viewers)</label>' +
       '<div style="display:flex;gap:6px;">' +
       '<input class="form-control" id="bcsReplayUrl" style="flex:1;" placeholder="Paste YouTube / Google Drive / MP4 link..." value="' + esc(match.replayUrl || "") + '" />' +
@@ -688,35 +673,6 @@
       document.getElementById("bcsSaveReplayBtn").textContent = "✓ Saved";
       setTimeout(function () { var b = document.getElementById("bcsSaveReplayBtn"); if (b) b.textContent = "Save"; }, 1800);
     };
-
-    var bcsSlider = document.getElementById("bcsRpSlider");
-    var bcsVal = document.getElementById("bcsRpVal");
-    var bcsStatus = document.getElementById("bcsRpStatus");
-    function sendReplayCmd(sec) {
-      var dur = Math.min(15, Math.max(1, Math.round(Number(sec) || 10)));
-      var cmdId = "rc_" + Date.now();
-      if (bcsStatus) bcsStatus.textContent = "⏳ Sending " + dur + "s instant replay to camera & viewers...";
-      fbPut(tid, matchId, "replayCmd", { id: cmdId, duration: dur, requestedAt: Date.now() }).then(function (ok) {
-        if (bcsStatus) {
-          bcsStatus.textContent = ok
-            ? "✅ " + dur + "s replay triggered! Viewers will auto-return to live after " + dur + "s."
-            : "⚠ Could not send replay command — check Cloud Live Sync.";
-        }
-      });
-    }
-    if (bcsSlider && bcsVal) {
-      bcsSlider.oninput = function () { bcsVal.textContent = bcsSlider.value + "s"; };
-    }
-    var bcsSend = document.getElementById("bcsRpSendBtn");
-    if (bcsSend) bcsSend.onclick = function () { sendReplayCmd(bcsSlider ? bcsSlider.value : 10); };
-    var bcsStop = document.getElementById("bcsRpStopBtn");
-    if (bcsStop) bcsStop.onclick = function () {
-      fbPatch(tid, matchId, "replay", { active: false });
-      if (bcsStatus) bcsStatus.textContent = "Switched viewers back to Live.";
-    };
-    backdrop.querySelectorAll("[data-admin-rp]").forEach(function (btn) {
-      btn.onclick = function () { sendReplayCmd(btn.getAttribute("data-admin-rp")); };
-    });
   }
 
   /* ---------- Phone Camera Broadcaster Mode (?stream=1&tid=...&mid=...) ---------- */
@@ -1188,10 +1144,21 @@
     });
   }
 
+  function sendReplayCmd(tid, matchId, durationSec) {
+    var dur = Math.min(15, Math.max(1, Math.round(Number(durationSec) || 10)));
+    return fbPut(tid, matchId, "replayCmd", { id: "rc_" + Date.now(), duration: dur, requestedAt: Date.now() });
+  }
+
+  function cancelReplayCmd(tid, matchId) {
+    return fbPatch(tid, matchId, "replay", { active: false });
+  }
+
   window.CricStream = {
     openViewerModal: openViewerModal,
     openAdminStreamModal: openAdminStreamModal,
     openInstantReplayModal: openInstantReplayModal,
+    sendReplayCmd: sendReplayCmd,
+    cancelReplayCmd: cancelReplayCmd,
     initBroadcasterIfRequested: initBroadcasterIfRequested,
     buildScoreOverlayHtml: buildScoreOverlayHtml,
     buildVsScreenHtml: buildVsScreenHtml

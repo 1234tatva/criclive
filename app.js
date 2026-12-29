@@ -2099,7 +2099,22 @@
       "<span>Wickets: <strong>" + sc.wickets + " / " + maxWkts + "</strong></span>" +
       "<span>Extras: <strong>" + sc.extras.total + "</strong> (w:" + sc.extras.wide + " nb:" + sc.extras.noball + (sc.extras.other > 0 ? " ex:" + sc.extras.other : "") + (sc.extras.power !== 0 ? " pb:" + (sc.extras.power > 0 ? "+" : "") + sc.extras.power : "") + ")</span>" +
       "<span>Over: <strong>" + sc.oversText + "</strong>" + (sc.extras.power !== 0 ? ' · <strong style="color:#b45309;">⚡ ' + (sc.extras.power > 0 ? "+" : "") + sc.extras.power + "</strong>" : "") + "</span>" +
-      "</div></div></div>" +
+      "</div></div>" +
+      '<div class="crease-box" style="margin-top:10px;margin-bottom:0;border:1.5px solid #fbbf24;background:#fffbeb;">' +
+      '<div class="pad-group-label" style="color:#92400e;">↺ Instant Replay (1–15s)</div>' +
+      '<div style="display:flex;gap:6px;margin-bottom:8px;">' +
+      '<button class="btn btn-sm" style="flex:1;" type="button" data-sc-rp-sec="5">5s</button>' +
+      '<button class="btn btn-sm" style="flex:1;" type="button" data-sc-rp-sec="10">10s</button>' +
+      '<button class="btn btn-sm btn-primary" style="flex:1;" type="button" data-sc-rp-sec="15">15s</button>' +
+      "</div>" +
+      '<div style="display:flex;align-items:center;gap:8px;">' +
+      '<input id="scRpSlider" type="range" min="1" max="15" value="10" style="flex:1;" />' +
+      '<strong id="scRpVal" style="min-width:28px;font-size:13px;">10s</strong>' +
+      '<button class="btn btn-warning btn-sm" id="scRpPlayBtn" type="button">↺ Play Replay</button>' +
+      '<button class="btn btn-sm" id="scRpLiveBtn" type="button">Live</button>' +
+      "</div>" +
+      '<div id="scRpStatus" style="font-size:11px;color:#92400e;margin-top:5px;">Shows big REPLAY banner to all live viewers, plays footage, then auto-returns to live.</div>' +
+      "</div></div>" +
       "</div></div>"
     );
   }
@@ -3609,6 +3624,40 @@
         renderAll();
       };
     }
+
+    // Inline Instant Replay controls inside Live Scorer
+    var scRpSlider = document.getElementById("scRpSlider");
+    var scRpVal = document.getElementById("scRpVal");
+    var scRpPlay = document.getElementById("scRpPlayBtn");
+    var scRpLive = document.getElementById("scRpLiveBtn");
+    var scRpStatus = document.getElementById("scRpStatus");
+    if (scRpSlider && scRpVal) {
+      scRpSlider.oninput = function () { scRpVal.textContent = scRpSlider.value + "s"; };
+    }
+    function triggerScorerReplay(sec) {
+      if (!activeMatch || !window.CricStream || !window.CricStream.sendReplayCmd) return;
+      var dur = Math.min(15, Math.max(1, Math.round(Number(sec) || 10)));
+      if (scRpStatus) scRpStatus.textContent = "⏳ Sending " + dur + "s REPLAY to all viewers...";
+      window.CricStream.sendReplayCmd(ui.state.id, activeMatch.id, dur).then(function (ok) {
+        if (scRpStatus) {
+          scRpStatus.textContent = ok
+            ? "✅ " + dur + "s REPLAY playing to all viewers! Auto-returns to Live."
+            : "⚠ Could not send replay — check Cloud Live Sync.";
+        }
+      });
+    }
+    if (scRpPlay) scRpPlay.onclick = function () { triggerScorerReplay(scRpSlider ? scRpSlider.value : 10); };
+    if (scRpLive && activeMatch) {
+      scRpLive.onclick = function () {
+        if (window.CricStream && window.CricStream.cancelReplayCmd) {
+          window.CricStream.cancelReplayCmd(ui.state.id, activeMatch.id);
+          if (scRpStatus) scRpStatus.textContent = "Switched all viewers back to Live.";
+        }
+      };
+    }
+    document.querySelectorAll("[data-sc-rp-sec]").forEach(function (btn) {
+      btn.onclick = function () { triggerScorerReplay(btn.getAttribute("data-sc-rp-sec")); };
+    });
 
     // New Fixture Form
     var fxForm = document.getElementById("newFixtureForm");
