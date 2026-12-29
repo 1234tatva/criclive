@@ -977,7 +977,17 @@
 
     function syncPlayerProfileAcrossTournaments(updated) {
       var matchKey = String(updated.name || "").trim().toLowerCase();
-      if (!matchKey || !ui.store || !Array.isArray(ui.store.tournaments)) return;
+      if (!matchKey || !ui.store) return;
+      if (!ui.store.playerDirectory || typeof ui.store.playerDirectory !== "object") ui.store.playerDirectory = {};
+      ui.store.playerDirectory[matchKey] = {
+        name: updated.name,
+        photo: updated.photo || "",
+        role: updated.role || "",
+        age: updated.age || null,
+        hand: updated.handedness || "",
+        bowl: updated.bowlingStyle || ""
+      };
+      if (!Array.isArray(ui.store.tournaments)) return;
       ui.store.tournaments.forEach(function (tr) {
         (tr.teams || []).forEach(function (tm) {
           (tm.players || []).forEach(function (pl) {
@@ -3262,9 +3272,13 @@
         '<button class="btn btn-xs" type="button" data-action="bulk-players" data-id="' + esc(t.id) + '">+ Bulk</button>' +
         '<button class="btn btn-xs btn-danger" type="button" data-action="delete-team" data-id="' + esc(t.id) + '">✕</button>' +
         "</div></div>" +
-        '<div style="padding:8px 12px;border-bottom:1px solid var(--border-light);display:flex;gap:6px;">' +
-        '<input class="form-control" style="flex:1;padding:5px 8px;" list="savedPlayersDatalist" data-add-player-input="' + esc(t.id) + '" placeholder="Type saved or new player name..." />' +
+        '<div style="padding:8px 12px;border-bottom:1px solid var(--border-light);position:relative;">' +
+        '<div style="display:flex;gap:6px;">' +
+        '<input class="form-control" style="flex:1;padding:5px 8px;" autocomplete="off" data-add-player-input="' + esc(t.id) + '" placeholder="Type saved or new player name..." />' +
         '<button class="btn btn-primary btn-xs" type="button" data-action="add-player" data-id="' + esc(t.id) + '">Add</button>' +
+        '<button class="btn btn-xs" type="button" data-action="pick-saved-player" data-id="' + esc(t.id) + '" title="Select from Malad Diamond League & saved players">★ Pick</button>' +
+        "</div>" +
+        '<div class="player-suggest-box hidden" data-suggest-for="' + esc(t.id) + '"></div>' +
         "</div>" +
         (t.players.length
           ? t.players.map(function (p, idx) {
@@ -3457,8 +3471,8 @@
       "</div></div>" +
       '<div class="form-field" style="flex-direction:row;align-items:center;gap:8px;">' +
       '<input id="ntrUseGroups" type="checkbox" checked />' +
-      '<label for="ntrUseGroups" style="margin:0;">Split into Groups</label></div>' +
-      '<div class="form-field" id="ntrGroupCountWrap"><label>Number of Groups</label><input class="form-control" id="ntrGroupCount" type="number" min="2" max="8" value="2" /></div>' +
+      '<label for="ntrUseGroups" style="margin:0;">Use Groups (1 = Single Group)</label></div>' +
+      '<div class="form-field" id="ntrGroupCountWrap"><label>Number of Groups (1–8)</label><input class="form-control" id="ntrGroupCount" type="number" min="1" max="8" value="2" /></div>' +
       '<div class="form-field" style="flex-direction:row;align-items:center;gap:8px;">' +
       '<input id="ntrQualEnabled" type="checkbox" checked />' +
       '<label for="ntrQualEnabled" style="margin:0;">Show Qualification (Q)</label></div>' +
@@ -3486,11 +3500,15 @@
     var gInp = document.getElementById("ntrGroupCount");
     var qLabel = document.getElementById("ntrQualLabel");
     if (gChk && gWrap && gInp) {
-      gChk.onchange = function () {
+      function syncNtrGroupLabel() {
+        var c = Math.max(1, Math.floor(Number(gInp.value) || 1));
+        var isMulti = gChk.checked && c >= 2;
         gWrap.style.opacity = gChk.checked ? "1" : "0.4";
         gInp.disabled = !gChk.checked;
-        if (qLabel) qLabel.textContent = gChk.checked ? "Teams Qualifying (from each group)" : "Teams Qualifying (overall)";
-      };
+        if (qLabel) qLabel.textContent = isMulti ? "Teams Qualifying (from each group)" : "Teams Qualifying (overall)";
+      }
+      gChk.onchange = syncNtrGroupLabel;
+      gInp.oninput = syncNtrGroupLabel;
     }
     var qChk = document.getElementById("ntrQualEnabled");
     var qWrap = document.getElementById("ntrQualWrap");
@@ -3525,8 +3543,9 @@
         var mdl = (ui.store.tournaments || []).find(function (x) { return x.id === "tr_mdl"; }) || E.createSeedState();
         baseTeams = E.cloneTeamsForTournament(mdl.teams);
       }
-      var useGroups = document.getElementById("ntrUseGroups").checked;
-      var gCount = useGroups ? Math.min(8, Math.max(2, Math.floor(Number(document.getElementById("ntrGroupCount").value) || 2))) : 1;
+      var rawGCount = Math.min(8, Math.max(1, Math.floor(Number(document.getElementById("ntrGroupCount").value) || 1)));
+      var useGroups = document.getElementById("ntrUseGroups").checked && rawGCount >= 2;
+      var gCount = useGroups ? rawGCount : 1;
       var rules = {
         powerBallEnabled: pbEnabled,
         powerBallNumbers: selectedBalls.length ? selectedBalls : [3],
@@ -3645,9 +3664,9 @@
       '<div class="form-field"><label>Wicket Penalty (-)</label><input class="form-control" id="trPbPen" type="number" min="0" max="50" value="' + esc(rules.powerBallWicketPenalty) + '" /></div>' +
       "</div></div>" +
       '<div class="form-field" style="flex-direction:row;align-items:center;gap:8px;">' +
-      '<input id="trUseGroups" type="checkbox"' + (rules.useGroups ? " checked" : "") + ' />' +
-      '<label for="trUseGroups" style="margin:0;">Split into Groups</label></div>' +
-      '<div class="form-field" id="trGroupCountWrap" style="opacity:' + (rules.useGroups ? "1" : "0.4") + ';"><label>Number of Groups</label><input class="form-control" id="trGroupCount" type="number" min="2" max="8" value="' + esc(rules.groupCount || 2) + '"' + (rules.useGroups ? "" : " disabled") + ' /></div>' +
+      '<input id="trUseGroups" type="checkbox"' + (rules.useGroups || rules.groupCount === 1 ? " checked" : "") + ' />' +
+      '<label for="trUseGroups" style="margin:0;">Use Groups (1 = Single Group)</label></div>' +
+      '<div class="form-field" id="trGroupCountWrap"><label>Number of Groups (1–8)</label><input class="form-control" id="trGroupCount" type="number" min="1" max="8" value="' + esc(rules.groupCount || 2) + '" /></div>' +
       '<div class="form-field" style="flex-direction:row;align-items:center;gap:8px;">' +
       '<input id="trQualEnabled" type="checkbox"' + (rules.qualifyEnabled ? " checked" : "") + ' />' +
       '<label for="trQualEnabled" style="margin:0;">Show Qualification (Q)</label></div>' +
@@ -3804,12 +3823,43 @@
       };
     }
 
-    // Enter key on add-player inputs
+    // Live clickable saved-player suggestions + Enter key on add-player inputs
+    var regForSuggest = E.getSavedPlayerRegistry(ui.store);
+    var regListForSuggest = Object.keys(regForSuggest).sort().map(function (k) { return regForSuggest[k]; });
     document.querySelectorAll("[data-add-player-input]").forEach(function (inp) {
+      var teamId = inp.getAttribute("data-add-player-input");
+      var box = document.querySelector('[data-suggest-for="' + teamId + '"]');
+      function updateSuggest() {
+        if (!box) return;
+        var q = (inp.value || "").trim().toLowerCase();
+        if (!q) { box.classList.add("hidden"); box.innerHTML = ""; return; }
+        var matches = regListForSuggest.filter(function (sp) {
+          return sp.name.toLowerCase().indexOf(q) !== -1;
+        }).slice(0, 8);
+        if (!matches.length) { box.classList.add("hidden"); box.innerHTML = ""; return; }
+        box.innerHTML = matches.map(function (sp) {
+          var meta = [sp.role, sp.hand].filter(Boolean).join(" · ");
+          return (
+            '<button type="button" class="player-suggest-item" data-pick-team="' + esc(teamId) + '" data-pick-name="' + esc(sp.name) + '">' +
+            renderPlayerPhotoImg({ name: sp.name, photo: sp.photo }, "player-mini-avatar") +
+            '<span style="flex:1;min-width:0;text-align:left;"><strong>' + esc(sp.name) + "</strong>" +
+            (meta ? '<small style="display:block;color:var(--text-muted);font-size:11px;">' + esc(meta) + "</small>" : "") +
+            "</span><span class=\"badge badge-group\">Select</span></button>"
+          );
+        }).join("");
+        box.classList.remove("hidden");
+        box.querySelectorAll(".player-suggest-item").forEach(function (btn) {
+          btn.onmousedown = function (ev) {
+            ev.preventDefault();
+            addSinglePlayer(btn.getAttribute("data-pick-team"), btn.getAttribute("data-pick-name"));
+          };
+        });
+      }
+      inp.oninput = updateSuggest;
+      inp.onblur = function () { setTimeout(function () { if (box) box.classList.add("hidden"); }, 180); };
       inp.onkeydown = function (ev) {
         if (ev.key === "Enter") {
           ev.preventDefault();
-          var teamId = inp.getAttribute("data-add-player-input");
           addSinglePlayer(teamId, inp.value);
         }
       };
@@ -3878,11 +3928,15 @@
     var trGInp = document.getElementById("trGroupCount");
     var trQLabel = document.getElementById("trQualLabel");
     if (trGChk && trGWrap && trGInp) {
-      trGChk.onchange = function () {
+      function syncTrGroupLabel() {
+        var c = Math.max(1, Math.floor(Number(trGInp.value) || 1));
+        var isMulti = trGChk.checked && c >= 2;
         trGWrap.style.opacity = trGChk.checked ? "1" : "0.4";
         trGInp.disabled = !trGChk.checked;
-        if (trQLabel) trQLabel.textContent = trGChk.checked ? "Teams Qualifying (from each group)" : "Teams Qualifying (overall)";
-      };
+        if (trQLabel) trQLabel.textContent = isMulti ? "Teams Qualifying (from each group)" : "Teams Qualifying (overall)";
+      }
+      trGChk.onchange = syncTrGroupLabel;
+      trGInp.oninput = syncTrGroupLabel;
     }
     var trQChk = document.getElementById("trQualEnabled");
     var trQWrap = document.getElementById("trQualWrap");
@@ -3910,8 +3964,9 @@
           showToast("Select at least one Power Ball (1st–6th)", "warn");
           return;
         }
-        var useGroups = document.getElementById("trUseGroups").checked;
-        var gCount = useGroups ? Math.min(8, Math.max(2, Math.floor(Number(document.getElementById("trGroupCount").value) || 2))) : 1;
+        var rawGCount = Math.min(8, Math.max(1, Math.floor(Number(document.getElementById("trGroupCount").value) || 1)));
+        var useGroups = document.getElementById("trUseGroups").checked && rawGCount >= 2;
+        var gCount = useGroups ? rawGCount : 1;
         ui.state.tournament.name = document.getElementById("trName").value.trim() || "Cricket Tournament";
         ui.state.tournament.subtitle = document.getElementById("trSub").value.trim();
         ui.state.tournament.defaultOvers = Math.max(1, Number(document.getElementById("trOvers").value) || 6);
@@ -3999,15 +4054,97 @@
     }
   }
 
+  function openPickSavedPlayersModal(teamId) {
+    var t = E.getTeam(ui.state, teamId);
+    if (!t) return;
+    var reg = E.getSavedPlayerRegistry(ui.store);
+    var allSaved = Object.keys(reg).sort().map(function (k) { return reg[k]; });
+    var existingNames = {};
+    (t.players || []).forEach(function (p) { existingNames[String(p.name || "").trim().toLowerCase()] = true; });
+    var selectedMap = {};
+
+    openModal(
+      "Select Saved Players · " + t.name,
+      '<p style="margin-top:0;font-size:12.5px;color:var(--text-secondary);">Search &amp; select existing players from <strong>Malad Diamond League</strong> and all your other tournaments. Their photo, role &amp; stats are attached automatically.</p>' +
+      '<input class="form-control" id="spSearchInp" placeholder="Search player name..." style="width:100%;margin-bottom:10px;" />' +
+      '<div id="spListWrap" class="saved-picker-list"></div>',
+      '<button class="btn" type="button" id="spCancelBtn">Cancel</button>' +
+      '<button class="btn btn-primary" type="button" id="spAddBtn">Add Selected (0)</button>'
+    );
+
+    var searchInp = document.getElementById("spSearchInp");
+    var listWrap = document.getElementById("spListWrap");
+    var addBtn = document.getElementById("spAddBtn");
+
+    function updateAddBtn() {
+      var cnt = Object.keys(selectedMap).filter(function (k) { return selectedMap[k]; }).length;
+      addBtn.textContent = "Add Selected (" + cnt + ")";
+    }
+
+    function renderList() {
+      var q = (searchInp.value || "").trim().toLowerCase();
+      var items = allSaved.filter(function (sp) {
+        return !q || sp.name.toLowerCase().indexOf(q) !== -1;
+      });
+      listWrap.innerHTML = items.length
+        ? items.map(function (sp) {
+            var key = sp.name.toLowerCase();
+            var already = !!existingNames[key];
+            var checked = !!selectedMap[key];
+            var meta = [sp.role, sp.hand, sp.age ? "Age " + sp.age : ""].filter(Boolean).join(" · ");
+            return (
+              '<label class="saved-picker-row' + (already ? " is-existing" : "") + '">' +
+              '<input type="checkbox" class="sp-chk" data-key="' + esc(key) + '"' + (checked ? " checked" : "") + (already ? " disabled" : "") + " />" +
+              renderPlayerPhotoImg({ name: sp.name, photo: sp.photo }, "player-mini-avatar") +
+              '<span style="flex:1;min-width:0;"><strong>' + esc(sp.name) + "</strong>" +
+              (meta ? '<small style="display:block;color:var(--text-muted);font-size:11px;">' + esc(meta) + "</small>" : "") +
+              "</span>" +
+              (already ? '<span class="badge badge-group">In Team</span>' : "") +
+              "</label>"
+            );
+          }).join("")
+        : '<div style="padding:18px;text-align:center;color:var(--text-muted);">No saved players match that search.</div>';
+
+      listWrap.querySelectorAll(".sp-chk").forEach(function (chk) {
+        chk.onchange = function () {
+          selectedMap[chk.getAttribute("data-key")] = chk.checked;
+          updateAddBtn();
+        };
+      });
+    }
+
+    renderList();
+    searchInp.oninput = renderList;
+    document.getElementById("spCancelBtn").onclick = closeModal;
+    addBtn.onclick = function () {
+      var keys = Object.keys(selectedMap).filter(function (k) { return selectedMap[k]; });
+      if (!keys.length) { showToast("Select at least one player", "warn"); return; }
+      keys.forEach(function (k) {
+        var sp = reg[k];
+        if (sp) t.players.push(E.createPlayerRecord(sp.name, ui.store));
+      });
+      saveState();
+      closeModal();
+      showToast("Added " + keys.length + " saved player" + (keys.length === 1 ? "" : "s") + " to " + t.code + "!");
+      renderAll();
+    };
+  }
+
   function addSinglePlayer(teamId, rawName) {
     var name = (rawName || "").trim();
     if (!name) return;
     var t = E.getTeam(ui.state, teamId);
     if (!t) return;
     var saved = E.findSavedPlayer(name, ui.store);
-    t.players.push(E.createPlayerRecord(name, ui.store));
+    var rec = E.createPlayerRecord(name, ui.store);
+    t.players.push(rec);
+    if (!ui.store.playerDirectory || typeof ui.store.playerDirectory !== "object") ui.store.playerDirectory = {};
+    ui.store.playerDirectory[rec.name.toLowerCase()] = {
+      name: rec.name, photo: rec.photo || "", role: rec.role || "",
+      age: rec.age || null, hand: rec.handedness || "", bowl: rec.bowlingStyle || ""
+    };
     saveState();
-    showToast("Added " + ((saved && saved.name) || name) + " to " + t.code + (saved ? " (saved profile & photo loaded!)" : ""));
+    showToast("Added " + rec.name + " to " + t.code + (saved ? " (saved profile & photo loaded!)" : ""));
     renderAll();
   }
 
@@ -4202,6 +4339,9 @@
         break;
       case "bulk-players":
         openBulkPlayersModal(id);
+        break;
+      case "pick-saved-player":
+        openPickSavedPlayersModal(id);
         break;
       case "delete-team":
         if (!requireAdmin()) break;

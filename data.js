@@ -153,8 +153,9 @@ window.CRIC_ADMIN_PASSWORD = "2590";
     }
     var pbMult = Math.max(1, Number(r.powerBallMultiplier) || 2);
     var pbPen = Math.max(0, r.powerBallWicketPenalty !== undefined ? Number(r.powerBallWicketPenalty) : 5);
-    var useGroups = r.useGroups !== false;
-    var gCount = useGroups ? Math.min(8, Math.max(2, Math.floor(Number(r.groupCount) || 2))) : 1;
+    var useGroups = r.useGroups !== false && (Number(r.groupCount) !== 1);
+    var gCount = useGroups ? Math.min(8, Math.max(1, Math.floor(Number(r.groupCount) || 2))) : 1;
+    if (gCount === 1) useGroups = false;
     var qCount = Math.max(1, Math.floor(Number(r.qualifyCount) || 3));
     return {
       powerBallEnabled: r.powerBallEnabled !== false && pbArr.length > 0,
@@ -1078,6 +1079,12 @@ window.CRIC_ADMIN_PASSWORD = "2590";
         mergeEntry(display, ext[k]);
       });
     }
+    if (store && store.playerDirectory && typeof store.playerDirectory === "object") {
+      Object.keys(store.playerDirectory).forEach(function (k) {
+        var entry = store.playerDirectory[k];
+        if (entry && entry.name) mergeEntry(entry.name, entry);
+      });
+    }
     if (store && Array.isArray(store.tournaments)) {
       store.tournaments.forEach(function (tr) {
         (tr.teams || []).forEach(function (tm) {
@@ -1523,15 +1530,15 @@ window.CRIC_ADMIN_PASSWORD = "2590";
     var pbArr = Array.isArray(ro.powerBallNumbers) && ro.powerBallNumbers.length
       ? ro.powerBallNumbers.map(function (n) { return Math.min(6, Math.max(1, Math.floor(Number(n)))); }).filter(function (v, i, a) { return a.indexOf(v) === i; }).sort(function (a, b) { return a - b; })
       : [Math.min(6, Math.max(1, Number(ro.powerBallNumber) || 3))];
-    var useGroups = ro.useGroups !== false;
-    var gCount = useGroups ? Math.min(8, Math.max(2, Math.floor(Number(ro.groupCount) || 2))) : 1;
+    var gCount = ro.useGroups === false ? 1 : Math.min(8, Math.max(1, Math.floor(Number(ro.groupCount) || 2)));
+    var useGroups = ro.useGroups !== false && gCount >= 2;
     return {
       id: o.id || uid("tr"),
       version: 3,
       updatedAt: Date.now(),
       tournament: {
         name: name || "New Cricket Tournament",
-        subtitle: o.subtitle || (useGroups ? (gCount + " Groups") : "Single Points Table"),
+        subtitle: o.subtitle || (useGroups ? (gCount + " Groups") : "Single Group"),
         defaultOvers: Number(o.defaultOvers) || 6,
         pointsPerWin: Number(o.pointsPerWin) || 2,
         groupAName: o.groupAName || "GROUP A",

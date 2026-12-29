@@ -3497,6 +3497,49 @@ button, a, .pts-row, .selector-chip, .nav-tab, .mob-nav-tab {
   white-space: nowrap;
   pointer-events: none;
 }
+.player-suggest-box {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 100%;
+  z-index: 60;
+  background: #fff;
+  border: 1px solid var(--border-light);
+  border-radius: 8px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+  max-height: 240px;
+  overflow-y: auto;
+}
+.player-suggest-item {
+  width: 100%;
+  border: none;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border-light);
+}
+.player-suggest-item:hover { background: #f0fdf9; }
+.saved-picker-list {
+  max-height: 330px;
+  overflow-y: auto;
+  border: 1px solid var(--border-light);
+  border-radius: 8px;
+}
+.saved-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border-light);
+  cursor: pointer;
+  font-size: 13px;
+}
+.saved-picker-row:hover { background: #f8fafc; }
+.saved-picker-row.is-existing { opacity: 0.55; cursor: default; }
+
 @media (max-width: 900px) and (orientation: portrait) {
   .bc-rotate-hint { display: inline-flex; }
   .bc-cam-shell { background: #000; }
