@@ -1104,9 +1104,73 @@
     return true;
   }
 
+  function openInstantReplayModal(matchId, getStateFn) {
+    var state = getStateFn();
+    if (!state) return;
+    var match = (state.matches || []).find(function (m) { return m.id === matchId; });
+    if (!match) return;
+    var tid = state.id || "tr_mdl";
+
+    var backdrop = document.createElement("div");
+    backdrop.className = "modal-backdrop";
+    backdrop.id = "bcInstantReplayModal";
+    backdrop.innerHTML =
+      '<div class="modal-card" style="max-width:420px;">' +
+      '<div class="modal-head"><h3>↺ Instant Replay — M' + esc(match.matchNo || "") + '</h3><button class="modal-close" id="irpClose" type="button">✕</button></div>' +
+      '<div class="modal-body" style="display:flex;flex-direction:column;gap:12px;">' +
+      '<div style="font-size:13px;color:var(--text-secondary);">Choose how many previous seconds to replay to <strong>all live viewers</strong>. Live feed hides during replay and resumes automatically when it finishes.</div>' +
+      '<div style="display:flex;gap:8px;">' +
+      '<button class="btn btn-sm" style="flex:1;" data-irp-sec="5" type="button">5 sec</button>' +
+      '<button class="btn btn-sm" style="flex:1;" data-irp-sec="10" type="button">10 sec</button>' +
+      '<button class="btn btn-sm btn-primary" style="flex:1;" data-irp-sec="15" type="button">15 sec</button>' +
+      "</div>" +
+      '<div style="display:flex;align-items:center;gap:10px;">' +
+      '<input id="irpSlider" type="range" min="1" max="15" value="10" style="flex:1;" />' +
+      '<strong id="irpVal" style="min-width:34px;font-size:14px;">10s</strong>' +
+      "</div>" +
+      '<div style="display:flex;gap:8px;">' +
+      '<button class="btn btn-warning" style="flex:1;" id="irpPlayBtn" type="button">↺ Play Replay Now</button>' +
+      '<button class="btn" id="irpLiveBtn" type="button">Back to Live</button>' +
+      "</div>" +
+      '<div id="irpStatus" style="font-size:12px;color:var(--text-muted);text-align:center;"></div>' +
+      "</div></div>";
+    document.body.appendChild(backdrop);
+
+    function close() { if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop); }
+    document.getElementById("irpClose").onclick = close;
+    backdrop.onclick = function (e) { if (e.target === backdrop) close(); };
+
+    var slider = document.getElementById("irpSlider");
+    var valEl = document.getElementById("irpVal");
+    var statusEl = document.getElementById("irpStatus");
+    if (slider && valEl) slider.oninput = function () { valEl.textContent = slider.value + "s"; };
+
+    function send(sec) {
+      var dur = Math.min(15, Math.max(1, Math.round(Number(sec) || 10)));
+      if (statusEl) statusEl.textContent = "⏳ Sending " + dur + "s replay to all viewers...";
+      fbPut(tid, matchId, "replayCmd", { id: "rc_" + Date.now(), duration: dur, requestedAt: Date.now() }).then(function (ok) {
+        if (statusEl) {
+          statusEl.textContent = ok
+            ? "✅ Playing previous " + dur + "s to all viewers! Auto-returns to Live after " + dur + "s."
+            : "⚠ Could not send replay command — check Cloud Live Sync.";
+        }
+      });
+    }
+
+    document.getElementById("irpPlayBtn").onclick = function () { send(slider ? slider.value : 10); };
+    document.getElementById("irpLiveBtn").onclick = function () {
+      fbPatch(tid, matchId, "replay", { active: false });
+      if (statusEl) statusEl.textContent = "Switched all viewers back to Live.";
+    };
+    backdrop.querySelectorAll("[data-irp-sec]").forEach(function (btn) {
+      btn.onclick = function () { send(btn.getAttribute("data-irp-sec")); };
+    });
+  }
+
   window.CricStream = {
     openViewerModal: openViewerModal,
     openAdminStreamModal: openAdminStreamModal,
+    openInstantReplayModal: openInstantReplayModal,
     initBroadcasterIfRequested: initBroadcasterIfRequested,
     buildScoreOverlayHtml: buildScoreOverlayHtml,
     buildVsScreenHtml: buildVsScreenHtml

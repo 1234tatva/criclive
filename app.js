@@ -2075,6 +2075,7 @@
       '<button class="wicket-btn" data-action="open-wicket" ' + (disablePad ? "disabled" : "") + ' type="button">OUT / WICKET</button>' +
       '<div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:4px;">' +
       '<button class="btn btn-sm" data-action="undo-ball" ' + ((inn.balls && inn.balls.length) ? "" : "disabled") + ' type="button">↶ Undo Last Ball</button>' +
+      '<button class="btn btn-sm btn-warning" data-action="instant-replay" data-id="' + esc(match.id) + '" type="button">↺ Replay</button>' +
       (match.currentInningsIndex === 0
         ? '<button class="btn btn-sm btn-warning" data-action="start-second-inn" data-id="' + esc(match.id) + '" type="button">End Inn / 2nd Inn</button>'
         : '<button class="btn btn-sm btn-warning" data-action="manual-result" data-id="' + esc(match.id) + '" type="button">Set Result / End</button>') +
@@ -3937,6 +3938,12 @@
               }
             }
           );
+        }
+        break;
+      case "instant-replay":
+        if (!requireAdmin()) return;
+        if (window.CricStream && window.CricStream.openInstantReplayModal) {
+          window.CricStream.openInstantReplayModal(id, function () { return ui.state; });
         }
         break;
       case "leader-tab":
