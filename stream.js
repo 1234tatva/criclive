@@ -272,7 +272,7 @@
       '<button class="bc-icon-btn is-close" id="bcCloseBtn" type="button">✕ Close</button>' +
       "</div></div>" +
       '<div class="bc-stage" id="bcStage">' +
-      '<video id="bcLiveVideo" class="bc-video hidden" autoplay playsinline controls></video>' +
+      '<video id="bcLiveVideo" class="bc-video hidden" autoplay playsinline></video>' +
       '<div id="bcReplayMount" class="bc-replay-mount hidden"></div>' +
       '<div id="bcVsMount" class="bc-vs-mount">' + buildVsScreenHtml(match, state, "Connecting to live stream...") + "</div>" +
       '<div id="bcOverlayMount" class="bc-overlay-mount">' + buildScoreOverlayHtml(match, state) + "</div>" +
@@ -301,23 +301,72 @@
       }
     }
 
+    var fsBtn = document.getElementById("bcFsBtn");
+    var isPseudoFs = false;
+
+    function updateFsLabel() {
+      var active = !!(document.fullscreenElement || isPseudoFs);
+      fsBtn.textContent = active ? "✕ Exit Full" : "⛶ Fullscreen";
+    }
+
+    function exitLandscapeFullscreen() {
+      isPseudoFs = false;
+      playerShell.classList.remove("is-forced-landscape");
+      if (screen.orientation && screen.orientation.unlock) {
+        try { screen.orientation.unlock(); } catch (e) {}
+      }
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(function () {});
+      }
+      updateFsLabel();
+    }
+
     document.getElementById("bcCloseBtn").onclick = function () {
+      exitLandscapeFullscreen();
       stopViewer();
       if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
     };
-    document.getElementById("bcFsBtn").onclick = function () {
-      if (!document.fullscreenElement) {
-        if (playerShell.requestFullscreen) {
-          playerShell.requestFullscreen().then(function () {
-            if (screen.orientation && screen.orientation.lock) {
-              screen.orientation.lock("landscape").catch(function () {});
-            }
-          }).catch(function () {});
+
+    fsBtn.onclick = function () {
+      if (document.fullscreenElement || isPseudoFs) {
+        exitLandscapeFullscreen();
+        return;
+      }
+      var tryCssRotateFallback = function () {
+        isPseudoFs = true;
+        if (window.innerHeight > window.innerWidth) {
+          playerShell.classList.add("is-forced-landscape");
         }
-      } else if (document.exitFullscreen) {
-        document.exitFullscreen().catch(function () {});
+        updateFsLabel();
+      };
+      if (playerShell.requestFullscreen) {
+        playerShell.requestFullscreen().then(function () {
+          if (screen.orientation && screen.orientation.lock) {
+            screen.orientation.lock("landscape").catch(function () {
+              // Browsers like iOS Safari ignore orientation lock — rotate cleanly via CSS
+              if (window.innerHeight > window.innerWidth) {
+                playerShell.classList.add("is-forced-landscape");
+                isPseudoFs = true;
+              }
+            });
+          } else if (window.innerHeight > window.innerWidth) {
+            playerShell.classList.add("is-forced-landscape");
+            isPseudoFs = true;
+          }
+          updateFsLabel();
+        }).catch(tryCssRotateFallback);
+      } else {
+        tryCssRotateFallback();
       }
     };
+
+    playerShell.addEventListener("fullscreenchange", function () {
+      if (!document.fullscreenElement) {
+        isPseudoFs = false;
+        playerShell.classList.remove("is-forced-landscape");
+      }
+      updateFsLabel();
+    });
 
     // Keep broadcast score ticker continuously synced with live CricLive state
     activeOverlayTimer = setInterval(function () {

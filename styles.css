@@ -2896,6 +2896,59 @@ button, a, .pts-row, .selector-chip, .nav-tab, .mob-nav-tab {
   max-height: 100vh;
   border-radius: 0;
   border: none;
+  position: relative;
+}
+
+.bc-player-shell:fullscreen .bc-topbar,
+.bc-player-shell.is-forced-landscape .bc-topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  background: linear-gradient(180deg, rgba(2, 6, 23, 0.72), transparent);
+  padding: 8px 14px;
+}
+
+.bc-player-shell.is-forced-landscape {
+  position: fixed !important;
+  top: 50% !important;
+  left: 50% !important;
+  width: 100vh !important;
+  height: 100vw !important;
+  max-height: none !important;
+  transform: translate(-50%, -50%) rotate(90deg) !important;
+  border-radius: 0 !important;
+  border: none !important;
+  z-index: 3000 !important;
+}
+
+.bc-player-shell.is-forced-landscape .bc-stage,
+.bc-player-shell:fullscreen .bc-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  min-height: 0;
+}
+
+/* Always show the full 5-column ICC Broadcast Ticker in Fullscreen / Landscape */
+.bc-player-shell:fullscreen .bc-ticker,
+.bc-player-shell.is-forced-landscape .bc-ticker {
+  grid-template-columns: 44px minmax(115px, 1fr) minmax(195px, 1.5fr) minmax(125px, 1fr) 44px !important;
+  min-height: 48px !important;
+}
+.bc-player-shell:fullscreen .bc-ticker-batters,
+.bc-player-shell:fullscreen .bc-ticker-bowler,
+.bc-player-shell.is-forced-landscape .bc-ticker-batters,
+.bc-player-shell.is-forced-landscape .bc-ticker-bowler {
+  display: flex !important;
+}
+.bc-player-shell:fullscreen .bc-overlay-mount,
+.bc-player-shell.is-forced-landscape .bc-overlay-mount {
+  bottom: 8px;
+  padding: 0 12px;
 }
 
 .bc-topbar, .bc-cam-top {
