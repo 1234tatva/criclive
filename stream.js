@@ -26,7 +26,7 @@
   }
 
   function getCloudBaseUrl() {
-    var raw = (window.CRIC_CLOUD_URL || "").trim();
+    var raw = (window.CRIC_CLOUD_SYNC_URL || window.CRIC_CLOUD_URL || "").trim();
     if (!raw) {
       try { raw = (localStorage.getItem("criclive_cloud_url") || "").trim(); } catch (e) {}
     }
@@ -307,7 +307,13 @@
     };
     document.getElementById("bcFsBtn").onclick = function () {
       if (!document.fullscreenElement) {
-        if (playerShell.requestFullscreen) playerShell.requestFullscreen().catch(function () {});
+        if (playerShell.requestFullscreen) {
+          playerShell.requestFullscreen().then(function () {
+            if (screen.orientation && screen.orientation.lock) {
+              screen.orientation.lock("landscape").catch(function () {});
+            }
+          }).catch(function () {});
+        }
       } else if (document.exitFullscreen) {
         document.exitFullscreen().catch(function () {});
       }
@@ -514,13 +520,15 @@
     var mid = params.get("mid") || "";
     var cloud = params.get("cloud") || "";
     if (cloud) {
-      window.CRIC_CLOUD_URL = cloud.replace(/\/+$/, "");
-      try { localStorage.setItem("criclive_cloud_url", window.CRIC_CLOUD_URL); } catch (e) {}
+      window.CRIC_CLOUD_SYNC_URL = cloud.replace(/\/+$/, "");
+      window.CRIC_CLOUD_URL = window.CRIC_CLOUD_SYNC_URL;
+      try { localStorage.setItem("criclive_cloud_url", window.CRIC_CLOUD_SYNC_URL); } catch (e) {}
     }
 
     document.body.innerHTML =
       '<div class="bc-cam-shell">' +
       '<video id="bcCamVideo" class="bc-cam-video" autoplay muted playsinline></video>' +
+      '<div class="bc-rotate-hint"><span>📱↻</span><strong>Rotate your phone horizontally (landscape)</strong><small>for full 16:9 TV broadcast view</small></div>' +
       '<div class="bc-cam-top">' +
       '<div class="bc-topbar-left"><span class="bc-live-dot is-wait" id="bcCamStatus">● READY</span><span id="bcCamViewerCount" style="font-size:12px;color:#fff;font-weight:700;">0 viewers</span></div>' +
       '<div class="bc-cam-controls">' +
@@ -571,7 +579,7 @@
     function openCamera() {
       if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
       return navigator.mediaDevices.getUserMedia({
-        video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, aspectRatio: { ideal: 16 / 9 } },
         audio: true
       }).then(function (s) {
         stream = s;
@@ -658,6 +666,13 @@
 
       fbPut(tid, mid, "", { status: "live", sessionId: sessionId, startedAt: Date.now() });
       pollTimer = setInterval(handleViewers, 1500);
+      if (document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().then(function () {
+          if (screen.orientation && screen.orientation.lock) {
+            screen.orientation.lock("landscape").catch(function () {});
+          }
+        }).catch(function () {});
+      }
     }
 
     function stopLive() {
