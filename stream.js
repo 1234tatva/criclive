@@ -564,6 +564,8 @@
     var peers = {};
     var pollTimer = null;
     var lastIsLandscape = null;
+    var cameraBusy = false;
+    var rotateTimer = null;
 
     function isLandscapeOrientation() {
       return window.innerWidth >= window.innerHeight;
@@ -596,58 +598,90 @@
     }
 
     function openCamera() {
-      if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+      if (cameraBusy) return Promise.resolve();
+      cameraBusy = true;
+      var prevStream = stream;
       lastIsLandscape = isLandscapeOrientation();
-      var baseConstraints = {
+
+      // Safe, mobile-compatible constraints (no "exact" that hangs iOS/Android)
+      var constraints = {
         video: {
-          facingMode: facing,
+          facingMode: { ideal: facing },
           width: { ideal: 1280 },
-          height: { ideal: 720 },
-          aspectRatio: { exact: 16 / 9 },
-          resizeMode: "none"
+          height: { ideal: 720 }
         },
         audio: true
       };
       var fallbackConstraints = {
-        video: {
-          facingMode: facing,
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-          aspectRatio: { ideal: 16 / 9 }
-        },
+        video: { facingMode: facing },
         audio: true
       };
-      return navigator.mediaDevices.getUserMedia(baseConstraints)
+      var videoOnlyConstraints = {
+        video: true,
+        audio: false
+      };
+
+      // Release previous hardware track cleanly first
+      if (prevStream) {
+        try { prevStream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+        stream = null;
+      }
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        cameraBusy = false;
+        statusEl.textContent = "● NO CAMERA";
+        resBadge.textContent = "Use HTTPS link";
+        return Promise.resolve();
+      }
+
+      function done() { cameraBusy = false; }
+
+      return navigator.mediaDevices.getUserMedia(constraints)
         .catch(function () { return navigator.mediaDevices.getUserMedia(fallbackConstraints); })
+        .catch(function () { return navigator.mediaDevices.getUserMedia(videoOnlyConstraints); })
         .then(function (s) {
           stream = s;
           camVideo.srcObject = s;
+          camVideo.muted = true;
+          camVideo.setAttribute("playsinline", "");
+          var p = camVideo.play();
+          if (p && p.catch) p.catch(function () {});
           s.getAudioTracks().forEach(function (t) { t.enabled = !muted; });
           Object.keys(peers).forEach(function (vid) {
             var pc = peers[vid].pc;
             var senders = pc.getSenders();
             s.getTracks().forEach(function (tr) {
               var found = senders.find(function (sd) { return sd.track && sd.track.kind === tr.kind; });
-              if (found) found.replaceTrack(tr);
+              if (found && found.replaceTrack) found.replaceTrack(tr).catch(function () {});
             });
           });
-          setTimeout(updateResBadge, 400);
-        }).catch(function (err) {
-          alert("Camera access error: " + (err && err.message ? err.message : err));
+          setTimeout(updateResBadge, 300);
+          setTimeout(updateResBadge, 1000);
+          done();
+        }, function (err) {
+          resBadge.textContent = "Cam err: " + (err && err.name ? err.name : "blocked");
+          resBadge.style.color = "#fca5a5";
+          done();
         });
     }
 
-    // Re-acquire a true horizontal 16:9 camera track whenever the phone rotates!
-    function onRotate() {
-      var nowLand = isLandscapeOrientation();
-      if (lastIsLandscape !== null && nowLand !== lastIsLandscape) {
-        setTimeout(function () {
+    // Only react to real orientation flips (debounced), never spam-reopen or freeze active stream
+    function onOrientationFlip() {
+      if (rotateTimer) clearTimeout(rotateTimer);
+      rotateTimer = setTimeout(function () {
+        var nowLand = isLandscapeOrientation();
+        if (lastIsLandscape !== null && nowLand !== lastIsLandscape) {
+          lastIsLandscape = nowLand;
+          updateResBadge();
+          if (isLive && stream && stream.active) {
+            if (camVideo && camVideo.paused) camVideo.play().catch(function () {});
+            return;
+          }
           openCamera();
-        }, 350);
-      }
+        }
+      }, 600);
     }
-    window.addEventListener("orientationchange", onRotate);
-    window.addEventListener("resize", onRotate);
+    window.addEventListener("orientationchange", onOrientationFlip);
 
     function handleViewers() {
       if (!isLive || !stream) return;
@@ -690,11 +724,7 @@
     }
 
     function startLive() {
-      if (!isLandscapeOrientation()) {
-        alert("Please rotate your phone HORIZONTALLY (landscape) first so Watch Live shows the exact horizontal camera frame!");
-        return;
-      }
-      if (!stream) { openCamera().then(startLive); return; }
+      if (!stream) { openCamera().then(function () { if (stream) startLive(); }); return; }
       sessionId = "s_" + Date.now();
       isLive = true;
       peers = {};
