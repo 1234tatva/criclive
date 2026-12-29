@@ -576,13 +576,14 @@
 
     document.body.innerHTML =
       '<div class="bc-cam-shell">' +
-      '<video id="bcCamVideo" class="bc-cam-video" autoplay muted playsinline></video>' +
-      '<div class="bc-rotate-hint" id="bcRotateHint"><span>📱↻</span><strong>Rotate your phone horizontally (landscape)</strong><small>for exact 16:9 Watch Live view</small></div>' +
+      '<video id="bcCamRawVideo" autoplay muted playsinline style="position:fixed;width:2px;height:2px;opacity:0.01;pointer-events:none;left:-10px;top:-10px;"></video>' +
+      '<canvas id="bcCamCanvas" class="bc-cam-video" width="1280" height="720"></canvas>' +
       '<div class="bc-cam-top">' +
-      '<div class="bc-topbar-left"><span class="bc-live-dot is-wait" id="bcCamStatus">● READY</span><span id="bcCamViewerCount" style="font-size:12px;color:#fff;font-weight:700;">0 viewers</span><span id="bcCamResBadge" style="font-size:10.5px;color:#cbd5e1;font-weight:700;"></span></div>' +
+      '<div class="bc-topbar-left"><span class="bc-live-dot is-wait" id="bcCamStatus">● READY</span><span id="bcCamViewerCount" style="font-size:12px;color:#fff;font-weight:700;">0 viewers</span><span id="bcCamResBadge" style="font-size:10.5px;color:#86efac;font-weight:700;">1280×720 HD</span></div>' +
       '<div class="bc-cam-controls">' +
+      '<button class="bc-icon-btn" id="bcRotBtn" type="button" title="Rotate 90° if sideways">↻ Rotate</button>' +
       '<button class="bc-icon-btn" id="bcFlipBtn" type="button">🔄 Flip</button>' +
-      '<button class="bc-icon-btn" id="bcMuteBtn" type="button">🎤 Mic On</button>' +
+      '<button class="bc-icon-btn" id="bcMuteBtn" type="button">🎤 Mic</button>' +
       '<button class="bc-icon-btn is-start" id="bcGoLiveBtn" type="button">● Go Live</button>' +
       "</div></div>" +
       '<div id="bcCamOverlay" class="bc-overlay-mount"></div>' +
@@ -591,10 +592,13 @@
       '<a id="bcCamDownloadLink" class="btn btn-primary btn-sm" download="criclive-match.webm">⬇ Save Full Match Video</a>' +
       "</div></div>";
 
-    var camVideo = document.getElementById("bcCamVideo");
+    var rawVideo = document.getElementById("bcCamRawVideo");
+    var camCanvas = document.getElementById("bcCamCanvas");
+    var ctx = camCanvas.getContext("2d");
     var statusEl = document.getElementById("bcCamStatus");
     var viewerCountEl = document.getElementById("bcCamViewerCount");
     var goLiveBtn = document.getElementById("bcGoLiveBtn");
+    var rotBtn = document.getElementById("bcRotBtn");
     var flipBtn = document.getElementById("bcFlipBtn");
     var muteBtn = document.getElementById("bcMuteBtn");
     var overlayEl = document.getElementById("bcCamOverlay");
@@ -604,7 +608,8 @@
 
     var state = null;
     var facing = "environment";
-    var stream = null;
+    var rawStream = null;
+    var stream = null; // 1280x720 horizontal canvas stream (+ mic audio) sent to viewers!
     var isLive = false;
     var muted = false;
     var sessionId = null;
@@ -612,26 +617,51 @@
     var chunks = [];
     var peers = {};
     var pollTimer = null;
-    var lastIsLandscape = null;
     var cameraBusy = false;
-    var rotateTimer = null;
+    var userRotation = 0; // 0, 90, 180, 270 degrees (user override)
+    var autoRotatedOnce = false;
+    var drawRaf = null;
 
-    function isLandscapeOrientation() {
-      return window.innerWidth >= window.innerHeight;
+    // Draw EVERY frame onto a fixed 1280x720 horizontal canvas so BOTH phone & viewers
+    // ALWAYS receive and see the exact same edge-to-edge horizontal 16:9 picture!
+    function drawLoop() {
+      drawRaf = requestAnimationFrame(drawLoop);
+      if (!rawVideo || rawVideo.readyState < 2 || !rawVideo.videoWidth || !rawVideo.videoHeight) return;
+
+      var vw = rawVideo.videoWidth;
+      var vh = rawVideo.videoHeight;
+      var cw = 1280;
+      var ch = 720;
+
+      // Auto-rotate 90° if phone's Portrait Lock returned a vertical frame
+      if (!autoRotatedOnce && vh > vw && userRotation === 0) {
+        userRotation = 90;
+        autoRotatedOnce = true;
+      }
+
+      ctx.save();
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.translate(cw / 2, ch / 2);
+      ctx.rotate((userRotation * Math.PI) / 180);
+
+      var rotated = userRotation === 90 || userRotation === 270;
+      var effW = rotated ? vh : vw;
+      var effH = rotated ? vw : vh;
+      // Cover-scale cleanly to fill the full 1280x720 horizontal frame (no black bars!)
+      var scale = Math.max(cw / effW, ch / effH);
+      var drawW = vw * scale;
+      var drawH = vh * scale;
+      ctx.drawImage(rawVideo, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.restore();
     }
+    drawLoop();
 
     function updateResBadge() {
-      if (!resBadge || !camVideo) return;
-      var vw = camVideo.videoWidth || 0;
-      var vh = camVideo.videoHeight || 0;
-      if (vw && vh) {
-        var mode = vw >= vh ? "HORIZONTAL" : "VERTICAL";
-        resBadge.textContent = vw + "×" + vh + " " + mode;
-        resBadge.style.color = vw >= vh ? "#86efac" : "#fde68a";
-      }
+      if (!resBadge) return;
+      resBadge.textContent = "1280×720 HD" + (userRotation ? " · " + userRotation + "°" : "");
+      resBadge.style.color = "#86efac";
     }
-    camVideo.addEventListener("loadedmetadata", updateResBadge);
-    camVideo.addEventListener("resize", updateResBadge);
 
     function refreshScoreOverlay() {
       var base = getCloudBaseUrl();
@@ -649,31 +679,9 @@
     function openCamera() {
       if (cameraBusy) return Promise.resolve();
       cameraBusy = true;
-      var prevStream = stream;
-      lastIsLandscape = isLandscapeOrientation();
-
-      // Safe, mobile-compatible constraints (no "exact" that hangs iOS/Android)
-      var constraints = {
-        video: {
-          facingMode: { ideal: facing },
-          width: { ideal: 1280 },
-          height: { ideal: 720 }
-        },
-        audio: true
-      };
-      var fallbackConstraints = {
-        video: { facingMode: facing },
-        audio: true
-      };
-      var videoOnlyConstraints = {
-        video: true,
-        audio: false
-      };
-
-      // Release previous hardware track cleanly first
-      if (prevStream) {
-        try { prevStream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
-        stream = null;
+      if (rawStream) {
+        try { rawStream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+        rawStream = null;
       }
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -685,27 +693,37 @@
 
       function done() { cameraBusy = false; }
 
-      return navigator.mediaDevices.getUserMedia(constraints)
-        .catch(function () { return navigator.mediaDevices.getUserMedia(fallbackConstraints); })
-        .catch(function () { return navigator.mediaDevices.getUserMedia(videoOnlyConstraints); })
+      return navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: true
+      })
+        .catch(function () { return navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: true }); })
+        .catch(function () { return navigator.mediaDevices.getUserMedia({ video: true, audio: false }); })
         .then(function (s) {
-          stream = s;
-          camVideo.srcObject = s;
-          camVideo.muted = true;
-          camVideo.setAttribute("playsinline", "");
-          var p = camVideo.play();
+          rawStream = s;
+          autoRotatedOnce = false;
+          rawVideo.srcObject = s;
+          rawVideo.muted = true;
+          rawVideo.setAttribute("playsinline", "");
+          var p = rawVideo.play();
           if (p && p.catch) p.catch(function () {});
-          s.getAudioTracks().forEach(function (t) { t.enabled = !muted; });
+
+          // Build the single unified 1280x720 horizontal MediaStream for WebRTC + Recorder
+          var canvasStream = camCanvas.captureStream ? camCanvas.captureStream(30) : s;
+          var audioTracks = s.getAudioTracks();
+          audioTracks.forEach(function (t) { t.enabled = !muted; });
+          var combinedTracks = canvasStream.getVideoTracks().concat(audioTracks);
+          stream = new MediaStream(combinedTracks);
+
           Object.keys(peers).forEach(function (vid) {
             var pc = peers[vid].pc;
             var senders = pc.getSenders();
-            s.getTracks().forEach(function (tr) {
+            stream.getTracks().forEach(function (tr) {
               var found = senders.find(function (sd) { return sd.track && sd.track.kind === tr.kind; });
               if (found && found.replaceTrack) found.replaceTrack(tr).catch(function () {});
             });
           });
-          setTimeout(updateResBadge, 300);
-          setTimeout(updateResBadge, 1000);
+          updateResBadge();
           done();
         }, function (err) {
           resBadge.textContent = "Cam err: " + (err && err.name ? err.name : "blocked");
@@ -714,23 +732,11 @@
         });
     }
 
-    // Only react to real orientation flips (debounced), never spam-reopen or freeze active stream
-    function onOrientationFlip() {
-      if (rotateTimer) clearTimeout(rotateTimer);
-      rotateTimer = setTimeout(function () {
-        var nowLand = isLandscapeOrientation();
-        if (lastIsLandscape !== null && nowLand !== lastIsLandscape) {
-          lastIsLandscape = nowLand;
-          updateResBadge();
-          if (isLive && stream && stream.active) {
-            if (camVideo && camVideo.paused) camVideo.play().catch(function () {});
-            return;
-          }
-          openCamera();
-        }
-      }, 600);
-    }
-    window.addEventListener("orientationchange", onOrientationFlip);
+    rotBtn.onclick = function () {
+      userRotation = (userRotation + 90) % 360;
+      autoRotatedOnce = true;
+      updateResBadge();
+    };
 
     function handleViewers() {
       if (!isLive || !stream) return;
