@@ -2990,7 +2990,45 @@ button, a, .pts-row, .selector-chip, .nav-tab, .mob-nav-tab {
 }
 .bc-live-dot.is-live { background: #dc2626; animation: bcPulse 1.5s infinite; }
 .bc-live-dot.is-replay { background: #009270; }
+.bc-live-dot.is-instant-replay { background: #f59e0b; color: #451a03; animation: bcPulse 1s infinite; }
 .bc-live-dot.is-wait { background: #b45309; }
+
+.bc-icon-btn.is-replay-btn { background: #b45309; border-color: #fbbf24; color: #fff; }
+.bc-replay-picker {
+  position: absolute;
+  top: 56px;
+  right: 12px;
+  z-index: 40;
+  background: rgba(2, 6, 23, 0.94);
+  border: 1.5px solid #fbbf24;
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 220px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+}
+.bc-rp-title { font-size: 12px; font-weight: 800; color: #fde68a; }
+.bc-rp-presets { display: flex; gap: 6px; justify-content: space-between; }
+.bc-rp-presets .btn { flex: 1; }
+.bc-cam-rp-badge {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 38;
+  background: rgba(180, 83, 9, 0.95);
+  border: 1.5px solid #fde68a;
+  color: #fff;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
 
 @keyframes bcPulse {
   0%, 100% { opacity: 1; }

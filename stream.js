@@ -283,6 +283,7 @@
       "</div></div>" +
       '<div class="bc-stage" id="bcStage">' +
       '<video id="bcLiveVideo" class="bc-video hidden" autoplay playsinline></video>' +
+      '<video id="bcReplayClipVideo" class="bc-video hidden" autoplay playsinline></video>' +
       '<div id="bcReplayMount" class="bc-replay-mount hidden"></div>' +
       '<div id="bcVsMount" class="bc-vs-mount">' + buildVsScreenHtml(match, state, "Connecting to live stream...") + "</div>" +
       '<div id="bcOverlayMount" class="bc-overlay-mount">' + buildScoreOverlayHtml(match, state) + "</div>" +
@@ -290,6 +291,7 @@
     document.body.appendChild(overlay);
 
     var liveVideo = document.getElementById("bcLiveVideo");
+    var replayClipVideo = document.getElementById("bcReplayClipVideo");
     var replayMount = document.getElementById("bcReplayMount");
     var vsMount = document.getElementById("bcVsMount");
     var overlayMount = document.getElementById("bcOverlayMount");
@@ -404,9 +406,50 @@
     var vObj = {
       tid: tid, mid: matchId, viewerId: viewerId,
       pc: null, pollTimer: null, stopped: false, connected: false,
-      lastSessionId: null, offered: false, iceSent: 0
+      lastSessionId: null, offered: false, iceSent: 0,
+      lastReplayId: null, inInstantReplay: false, replayFallbackTimer: null
     };
     activeViewer = vObj;
+
+    function exitInstantReplay() {
+      if (!vObj.inInstantReplay) return;
+      vObj.inInstantReplay = false;
+      if (vObj.replayFallbackTimer) { clearTimeout(vObj.replayFallbackTimer); vObj.replayFallbackTimer = null; }
+      try { replayClipVideo.pause(); replayClipVideo.removeAttribute("src"); replayClipVideo.load(); } catch (e) {}
+      replayClipVideo.classList.add("hidden");
+      if (vObj.connected) {
+        liveVideo.classList.remove("hidden");
+        liveVideo.play().catch(function () {});
+        statusBadge.textContent = "● LIVE";
+        statusBadge.className = "bc-live-dot is-live";
+      } else {
+        vsMount.classList.remove("hidden");
+        statusBadge.textContent = "● WAITING";
+        statusBadge.className = "bc-live-dot is-wait";
+      }
+    }
+
+    function playInstantReplay(rp) {
+      if (!rp || !rp.dataUrl) return;
+      vObj.lastReplayId = rp.id;
+      vObj.inInstantReplay = true;
+      liveVideo.classList.add("hidden");
+      vsMount.classList.add("hidden");
+      replayMount.classList.add("hidden");
+      replayClipVideo.src = rp.dataUrl;
+      replayClipVideo.muted = false;
+      replayClipVideo.classList.remove("hidden");
+      statusBadge.textContent = "↺ REPLAY · " + (rp.duration || 10) + "s";
+      statusBadge.className = "bc-live-dot is-instant-replay";
+      replayClipVideo.onended = exitInstantReplay;
+      replayClipVideo.onerror = exitInstantReplay;
+      replayClipVideo.play().catch(function () {
+        replayClipVideo.muted = true;
+        replayClipVideo.play().catch(exitInstantReplay);
+      });
+      if (vObj.replayFallbackTimer) clearTimeout(vObj.replayFallbackTimer);
+      vObj.replayFallbackTimer = setTimeout(exitInstantReplay, ((Number(rp.duration) || 10) + 4) * 1000);
+    }
 
     function startPeerForSession(sessionId) {
       if (vObj.stopped) return;
@@ -421,13 +464,15 @@
       pc.ontrack = function (ev) {
         if (ev.streams && ev.streams[0]) {
           liveVideo.srcObject = ev.streams[0];
-          liveVideo.classList.remove("hidden");
-          vsMount.classList.add("hidden");
-          replayMount.classList.add("hidden");
-          statusBadge.textContent = "● LIVE";
-          statusBadge.className = "bc-live-dot is-live";
           vObj.connected = true;
-          liveVideo.play().catch(function () {});
+          if (!vObj.inInstantReplay) {
+            liveVideo.classList.remove("hidden");
+            vsMount.classList.add("hidden");
+            replayMount.classList.add("hidden");
+            statusBadge.textContent = "● LIVE";
+            statusBadge.className = "bc-live-dot is-live";
+            liveVideo.play().catch(function () {});
+          }
         }
       };
 
@@ -462,6 +507,12 @@
           vsMount.innerHTML = buildVsScreenHtml(match, getStateFn() || state, "Waiting for admin to scan QR & start camera...");
           return;
         }
+        if (node.replay && node.replay.active && node.replay.id && node.replay.id !== vObj.lastReplayId) {
+          playInstantReplay(node.replay);
+        } else if (vObj.inInstantReplay && (!node.replay || !node.replay.active)) {
+          exitInstantReplay();
+        }
+
         if (node.replayUrl && node.status === "ended") {
           showReplay(node.replayUrl);
           if (vObj.pollTimer) clearInterval(vObj.pollTimer);
@@ -597,11 +648,26 @@
       '<div class="bc-cam-top">' +
       '<div class="bc-topbar-left"><span class="bc-live-dot is-wait" id="bcCamStatus">● READY</span><span id="bcCamViewerCount" style="font-size:12px;color:#fff;font-weight:700;">0 viewers</span><span id="bcCamResBadge" style="font-size:10.5px;color:#86efac;font-weight:700;">1280×720 HD</span></div>' +
       '<div class="bc-cam-controls">' +
+      '<button class="bc-icon-btn is-replay-btn" id="bcReplayBtn" type="button" title="Send instant replay (up to 15s)">↺ Replay</button>' +
       '<button class="bc-icon-btn" id="bcRotBtn" type="button" title="Rotate 90° if sideways">↻ Rotate</button>' +
       '<button class="bc-icon-btn" id="bcFlipBtn" type="button">🔄 Flip</button>' +
       '<button class="bc-icon-btn" id="bcMuteBtn" type="button">🎤 Mic</button>' +
       '<button class="bc-icon-btn is-start" id="bcGoLiveBtn" type="button">● Go Live</button>' +
       "</div></div>" +
+      '<div id="bcReplayPicker" class="bc-replay-picker hidden">' +
+      '<div class="bc-rp-title">↺ Instant Replay Duration (1–15s)</div>' +
+      '<div class="bc-rp-presets">' +
+      '<button class="btn btn-sm" data-rp-sec="5" type="button">5s</button>' +
+      '<button class="btn btn-sm" data-rp-sec="10" type="button">10s</button>' +
+      '<button class="btn btn-sm btn-primary" data-rp-sec="15" type="button">15s</button>' +
+      "</div>" +
+      '<div style="display:flex;align-items:center;gap:8px;width:100%;">' +
+      '<input id="bcRpSlider" type="range" min="1" max="15" value="10" style="flex:1;" />' +
+      '<strong id="bcRpVal" style="min-width:28px;color:#fff;font-size:13px;">10s</strong>' +
+      '<button class="btn btn-primary btn-sm" id="bcRpSendBtn" type="button">Play</button>' +
+      '<button class="btn btn-sm" id="bcRpCloseBtn" type="button">✕</button>' +
+      "</div></div>" +
+      '<div id="bcOverlayReplayBadge" class="bc-cam-rp-badge hidden">↺ REPLAYING <button class="btn btn-xs" id="bcRpCancelBtn" type="button">Back to Live</button></div>' +
       '<div id="bcCamOverlay" class="bc-overlay-mount"></div>' +
       '<div id="bcCamDownloadBar" class="bc-download-bar hidden">' +
       '<span id="bcCamUploadStatus">Match recording ready!</span>' +
@@ -614,6 +680,14 @@
     var statusEl = document.getElementById("bcCamStatus");
     var viewerCountEl = document.getElementById("bcCamViewerCount");
     var goLiveBtn = document.getElementById("bcGoLiveBtn");
+    var replayBtn = document.getElementById("bcReplayBtn");
+    var replayPicker = document.getElementById("bcReplayPicker");
+    var rpSlider = document.getElementById("bcRpSlider");
+    var rpVal = document.getElementById("bcRpVal");
+    var rpSendBtn = document.getElementById("bcRpSendBtn");
+    var rpCloseBtn = document.getElementById("bcRpCloseBtn");
+    var rpBadge = document.getElementById("bcOverlayReplayBadge");
+    var rpCancelBtn = document.getElementById("bcRpCancelBtn");
     var rotBtn = document.getElementById("bcRotBtn");
     var flipBtn = document.getElementById("bcFlipBtn");
     var muteBtn = document.getElementById("bcMuteBtn");
@@ -632,6 +706,9 @@
     var sessionId = null;
     var recorder = null;
     var chunks = [];
+    var ringInitChunk = null;
+    var ringBuffer = []; // rolling last ~18s of { blob, ts }
+    var replayTimer = null;
     var peers = {};
     var pollTimer = null;
     var cameraBusy = false;
@@ -801,6 +878,8 @@
       isLive = true;
       peers = {};
       chunks = [];
+      ringInitChunk = null;
+      ringBuffer = [];
       dlBar.classList.add("hidden");
       goLiveBtn.textContent = "■ Stop & Save";
       goLiveBtn.className = "bc-icon-btn is-stop";
@@ -809,7 +888,20 @@
 
       try {
         recorder = new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus") ? "video/webm;codecs=vp8,opus" : "video/webm" });
-        recorder.ondataavailable = function (e) { if (e.data && e.data.size > 0) chunks.push(e.data); };
+        recorder.ondataavailable = function (e) {
+          if (e.data && e.data.size > 0) {
+            chunks.push(e.data);
+            var nowTs = Date.now();
+            if (!ringInitChunk) {
+              ringInitChunk = e.data;
+            } else {
+              ringBuffer.push({ blob: e.data, ts: nowTs });
+              while (ringBuffer.length && nowTs - ringBuffer[0].ts > 19000) {
+                ringBuffer.shift();
+              }
+            }
+          }
+        };
         recorder.onstop = function () {
           if (chunks.length) {
             var blob = new Blob(chunks, { type: "video/webm" });
@@ -870,7 +962,7 @@
             reader.readAsDataURL(blob);
           }
         };
-        recorder.start(2000);
+        recorder.start(1000);
       } catch (e) {}
 
       fbPut(tid, mid, "", { status: "live", sessionId: sessionId, startedAt: Date.now() });
@@ -896,6 +988,51 @@
       statusEl.className = "bc-live-dot is-wait";
       fbPatch(tid, mid, "", { status: "ended", endedAt: Date.now() });
     }
+
+    function cancelInstantReplay() {
+      if (replayTimer) { clearTimeout(replayTimer); replayTimer = null; }
+      rpBadge.classList.add("hidden");
+      fbPatch(tid, mid, "replay", { active: false });
+    }
+
+    function triggerInstantReplay(durationSec) {
+      var sec = Math.min(15, Math.max(1, Math.round(Number(durationSec) || 10)));
+      replayPicker.classList.add("hidden");
+      if (!isLive || !ringInitChunk) {
+        alert("Start live streaming for a few seconds first so replay buffer is ready!");
+        return;
+      }
+      var cutoff = Date.now() - (sec * 1000);
+      var picked = ringBuffer.filter(function (c) { return c.ts >= cutoff; }).map(function (c) { return c.blob; });
+      var clipParts = [ringInitChunk].concat(picked.length ? picked : ringBuffer.slice(-sec).map(function (c) { return c.blob; }));
+      var clipBlob = new Blob(clipParts, { type: "video/webm" });
+      var reader = new FileReader();
+      reader.onloadend = function () {
+        var rpId = "rp_" + Date.now();
+        rpBadge.classList.remove("hidden");
+        fbPut(tid, mid, "replay", {
+          active: true,
+          id: rpId,
+          duration: sec,
+          startedAt: Date.now(),
+          dataUrl: String(reader.result || "")
+        });
+        if (replayTimer) clearTimeout(replayTimer);
+        replayTimer = setTimeout(cancelInstantReplay, (sec + 2) * 1000);
+      };
+      reader.readAsDataURL(clipBlob);
+    }
+
+    if (replayBtn) replayBtn.onclick = function () { replayPicker.classList.toggle("hidden"); };
+    if (rpCloseBtn) rpCloseBtn.onclick = function () { replayPicker.classList.add("hidden"); };
+    if (rpSlider && rpVal) {
+      rpSlider.oninput = function () { rpVal.textContent = rpSlider.value + "s"; };
+    }
+    if (rpSendBtn) rpSendBtn.onclick = function () { triggerInstantReplay(rpSlider ? rpSlider.value : 10); };
+    if (rpCancelBtn) rpCancelBtn.onclick = cancelInstantReplay;
+    replayPicker.querySelectorAll("[data-rp-sec]").forEach(function (btn) {
+      btn.onclick = function () { triggerInstantReplay(btn.getAttribute("data-rp-sec")); };
+    });
 
     goLiveBtn.onclick = function () { if (isLive) stopLive(); else startLive(); };
     flipBtn.onclick = function () { facing = facing === "environment" ? "user" : "environment"; openCamera(); };
