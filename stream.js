@@ -284,6 +284,7 @@
       '<div class="bc-stage" id="bcStage">' +
       '<video id="bcLiveVideo" class="bc-video hidden" autoplay playsinline></video>' +
       '<canvas id="bcReplayCanvas" class="bc-video hidden" width="640" height="360"></canvas>' +
+      '<div id="bcReplayStinger" class="bc-replay-stinger hidden"><div class="bc-stinger-inner"><span class="bc-stinger-tag">↺ INSTANT</span><span class="bc-stinger-word">REPLAY</span></div></div>' +
       '<div id="bcReplayMount" class="bc-replay-mount hidden"></div>' +
       '<div id="bcVsMount" class="bc-vs-mount">' + buildVsScreenHtml(match, state, "Connecting to live stream...") + "</div>" +
       '<div id="bcOverlayMount" class="bc-overlay-mount">' + buildScoreOverlayHtml(match, state) + "</div>" +
@@ -293,6 +294,7 @@
     var liveVideo = document.getElementById("bcLiveVideo");
     var replayCanvas = document.getElementById("bcReplayCanvas");
     var replayCtx = replayCanvas ? replayCanvas.getContext("2d") : null;
+    var replayStinger = document.getElementById("bcReplayStinger");
     var replayMount = document.getElementById("bcReplayMount");
     var vsMount = document.getElementById("bcVsMount");
     var overlayMount = document.getElementById("bcOverlayMount");
@@ -417,6 +419,8 @@
       vObj.inInstantReplay = false;
       if (vObj.replayFallbackTimer) { clearTimeout(vObj.replayFallbackTimer); vObj.replayFallbackTimer = null; }
       if (vObj.replayPlayTimer) { clearInterval(vObj.replayPlayTimer); vObj.replayPlayTimer = null; }
+      if (vObj.replayStingerTimer) { clearTimeout(vObj.replayStingerTimer); vObj.replayStingerTimer = null; }
+      if (replayStinger) replayStinger.classList.add("hidden");
       if (replayCanvas) replayCanvas.classList.add("hidden");
       if (vObj.connected) {
         liveVideo.classList.remove("hidden");
@@ -464,23 +468,40 @@
       }
 
       renderFrame(0);
-      if (vObj.replayPlayTimer) clearInterval(vObj.replayPlayTimer);
-      vObj.replayPlayTimer = setInterval(function () {
-        if (!vObj.inInstantReplay || vObj.stopped) {
-          clearInterval(vObj.replayPlayTimer);
-          vObj.replayPlayTimer = null;
-          return;
-        }
-        idx += 1;
-        if (idx >= imgs.length) {
-          exitInstantReplay();
-          return;
-        }
-        renderFrame(idx);
-      }, frameIntervalMs);
+      function startReplayPlayback() {
+        if (!vObj.inInstantReplay || vObj.stopped) return;
+        if (replayStinger) replayStinger.classList.add("hidden");
+        replayCanvas.classList.remove("hidden");
+        renderFrame(0);
+        if (vObj.replayPlayTimer) clearInterval(vObj.replayPlayTimer);
+        vObj.replayPlayTimer = setInterval(function () {
+          if (!vObj.inInstantReplay || vObj.stopped) {
+            clearInterval(vObj.replayPlayTimer);
+            vObj.replayPlayTimer = null;
+            return;
+          }
+          idx += 1;
+          if (idx >= imgs.length) {
+            exitInstantReplay();
+            return;
+          }
+          renderFrame(idx);
+        }, frameIntervalMs);
+        if (vObj.replayFallbackTimer) clearTimeout(vObj.replayFallbackTimer);
+        vObj.replayFallbackTimer = setTimeout(exitInstantReplay, totalDurationMs + 3000);
+      }
 
-      if (vObj.replayFallbackTimer) clearTimeout(vObj.replayFallbackTimer);
-      vObj.replayFallbackTimer = setTimeout(exitInstantReplay, totalDurationMs + 3000);
+      // Show big broadcast "REPLAY" stinger graphic first, then hide it and play the replay clip!
+      if (replayStinger) {
+        replayCanvas.classList.add("hidden");
+        replayStinger.classList.remove("hidden");
+        statusBadge.textContent = "↺ REPLAY";
+        statusBadge.className = "bc-live-dot is-instant-replay";
+        if (vObj.replayStingerTimer) clearTimeout(vObj.replayStingerTimer);
+        vObj.replayStingerTimer = setTimeout(startReplayPlayback, 1300);
+      } else {
+        startReplayPlayback();
+      }
     }
 
     function startPeerForSession(sessionId) {
