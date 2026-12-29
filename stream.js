@@ -528,9 +528,9 @@
     document.body.innerHTML =
       '<div class="bc-cam-shell">' +
       '<video id="bcCamVideo" class="bc-cam-video" autoplay muted playsinline></video>' +
-      '<div class="bc-rotate-hint"><span>📱↻</span><strong>Rotate your phone horizontally (landscape)</strong><small>for full 16:9 TV broadcast view</small></div>' +
+      '<div class="bc-rotate-hint" id="bcRotateHint"><span>📱↻</span><strong>Rotate your phone horizontally (landscape)</strong><small>for exact 16:9 Watch Live view</small></div>' +
       '<div class="bc-cam-top">' +
-      '<div class="bc-topbar-left"><span class="bc-live-dot is-wait" id="bcCamStatus">● READY</span><span id="bcCamViewerCount" style="font-size:12px;color:#fff;font-weight:700;">0 viewers</span></div>' +
+      '<div class="bc-topbar-left"><span class="bc-live-dot is-wait" id="bcCamStatus">● READY</span><span id="bcCamViewerCount" style="font-size:12px;color:#fff;font-weight:700;">0 viewers</span><span id="bcCamResBadge" style="font-size:10.5px;color:#cbd5e1;font-weight:700;"></span></div>' +
       '<div class="bc-cam-controls">' +
       '<button class="bc-icon-btn" id="bcFlipBtn" type="button">🔄 Flip</button>' +
       '<button class="bc-icon-btn" id="bcMuteBtn" type="button">🎤 Mic On</button>' +
@@ -551,6 +551,7 @@
     var overlayEl = document.getElementById("bcCamOverlay");
     var dlBar = document.getElementById("bcCamDownloadBar");
     var dlLink = document.getElementById("bcCamDownloadLink");
+    var resBadge = document.getElementById("bcCamResBadge");
 
     var state = null;
     var facing = "environment";
@@ -562,6 +563,24 @@
     var chunks = [];
     var peers = {};
     var pollTimer = null;
+    var lastIsLandscape = null;
+
+    function isLandscapeOrientation() {
+      return window.innerWidth >= window.innerHeight;
+    }
+
+    function updateResBadge() {
+      if (!resBadge || !camVideo) return;
+      var vw = camVideo.videoWidth || 0;
+      var vh = camVideo.videoHeight || 0;
+      if (vw && vh) {
+        var mode = vw >= vh ? "HORIZONTAL" : "VERTICAL";
+        resBadge.textContent = vw + "×" + vh + " " + mode;
+        resBadge.style.color = vw >= vh ? "#86efac" : "#fde68a";
+      }
+    }
+    camVideo.addEventListener("loadedmetadata", updateResBadge);
+    camVideo.addEventListener("resize", updateResBadge);
 
     function refreshScoreOverlay() {
       var base = getCloudBaseUrl();
@@ -578,31 +597,57 @@
 
     function openCamera() {
       if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
-      return navigator.mediaDevices.getUserMedia({
+      lastIsLandscape = isLandscapeOrientation();
+      var baseConstraints = {
         video: {
           facingMode: facing,
           width: { ideal: 1280 },
           height: { ideal: 720 },
-          aspectRatio: { ideal: 16 / 9 },
+          aspectRatio: { exact: 16 / 9 },
           resizeMode: "none"
         },
         audio: true
-      }).then(function (s) {
-        stream = s;
-        camVideo.srcObject = s;
-        s.getAudioTracks().forEach(function (t) { t.enabled = !muted; });
-        Object.keys(peers).forEach(function (vid) {
-          var pc = peers[vid].pc;
-          var senders = pc.getSenders();
-          s.getTracks().forEach(function (tr) {
-            var found = senders.find(function (sd) { return sd.track && sd.track.kind === tr.kind; });
-            if (found) found.replaceTrack(tr);
+      };
+      var fallbackConstraints = {
+        video: {
+          facingMode: facing,
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          aspectRatio: { ideal: 16 / 9 }
+        },
+        audio: true
+      };
+      return navigator.mediaDevices.getUserMedia(baseConstraints)
+        .catch(function () { return navigator.mediaDevices.getUserMedia(fallbackConstraints); })
+        .then(function (s) {
+          stream = s;
+          camVideo.srcObject = s;
+          s.getAudioTracks().forEach(function (t) { t.enabled = !muted; });
+          Object.keys(peers).forEach(function (vid) {
+            var pc = peers[vid].pc;
+            var senders = pc.getSenders();
+            s.getTracks().forEach(function (tr) {
+              var found = senders.find(function (sd) { return sd.track && sd.track.kind === tr.kind; });
+              if (found) found.replaceTrack(tr);
+            });
           });
+          setTimeout(updateResBadge, 400);
+        }).catch(function (err) {
+          alert("Camera access error: " + (err && err.message ? err.message : err));
         });
-      }).catch(function (err) {
-        alert("Camera access error: " + (err && err.message ? err.message : err));
-      });
     }
+
+    // Re-acquire a true horizontal 16:9 camera track whenever the phone rotates!
+    function onRotate() {
+      var nowLand = isLandscapeOrientation();
+      if (lastIsLandscape !== null && nowLand !== lastIsLandscape) {
+        setTimeout(function () {
+          openCamera();
+        }, 350);
+      }
+    }
+    window.addEventListener("orientationchange", onRotate);
+    window.addEventListener("resize", onRotate);
 
     function handleViewers() {
       if (!isLive || !stream) return;
@@ -645,6 +690,10 @@
     }
 
     function startLive() {
+      if (!isLandscapeOrientation()) {
+        alert("Please rotate your phone HORIZONTALLY (landscape) first so Watch Live shows the exact horizontal camera frame!");
+        return;
+      }
       if (!stream) { openCamera().then(startLive); return; }
       sessionId = "s_" + Date.now();
       isLive = true;
