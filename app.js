@@ -879,7 +879,7 @@
     }
     if (!player) return;
 
-    var prof = E.getPlayerProfile(player.name) || {};
+    var prof = E.findSavedPlayer(player.name, ui.store) || E.getPlayerProfile(player.name) || {};
     var role = player.role || prof.role || "";
     var age = player.age || prof.age || "";
     var hand = player.handedness || prof.hand || "";
@@ -890,6 +890,9 @@
       matches: 0, runs: 0, ballsFaced: 0, fours: 0, sixes: 0, batSR: 0,
       wickets: 0, oversText: "0.0", bowlEco: 0, catches: 0, runOuts: 0, stumpings: 0, hsText: "—"
     };
+    var career = E.computePlayerCareer(player.name, ui.store);
+    var cTot = career.totals;
+    var hasMultiTourney = career.perTournament.length > 1 || (career.perTournament.length === 1 && career.perTournament[0].tournamentId !== ui.state.id);
 
     var tags = [];
     if (player.isCaptain) tags.push("Captain (c)");
@@ -902,12 +905,50 @@
     if (bowl) bioPills.push(bowl);
     tags.forEach(function (tg) { bioPills.push(tg); });
 
+    var careerSectionHtml = "";
+    if (career.perTournament.length > 0) {
+      var trRowsHtml = career.perTournament.map(function (pt) {
+        return (
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--border-light);font-size:12px;">' +
+          '<div style="min-width:0;"><strong style="color:var(--text-primary);">' + esc(pt.tournamentName) + '</strong>' +
+          '<div style="font-size:11px;color:var(--text-muted);">' + esc(pt.teamName || pt.teamCode) + " · " + pt.matches + "M</div></div>" +
+          '<div style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;">' +
+          "<strong>" + pt.runs + "R</strong> · <strong>" + pt.wickets + "W</strong> · " + pt.fieldingTotal + "F" +
+          (pt.motmCount > 0 ? " · 🏆" + pt.motmCount : "") +
+          "</div></div>"
+        );
+      }).join("");
+
+      careerSectionHtml =
+        '<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border-light);">' +
+        '<div class="pad-group-label" style="margin-bottom:8px;">All-Tournaments Career Record (' + career.perTournament.length + " Tournament" + (career.perTournament.length === 1 ? "" : "s") + ")</div>" +
+        (hasMultiTourney
+          ? '<div class="player-stats-grid" style="margin-bottom:10px;">' +
+            '<div class="player-stat-box"><strong>' + cTot.matches + "</strong><span>Career Matches</span></div>" +
+            '<div class="player-stat-box"><strong>' + cTot.runs + "</strong><span>Career Runs (HS " + esc(cTot.hsText) + ")</span></div>" +
+            '<div class="player-stat-box"><strong>' + cTot.batSR.toFixed(1) + "</strong><span>Career SR</span></div>" +
+            '<div class="player-stat-box"><strong>' + cTot.wickets + "</strong><span>Career Wkts</span></div>" +
+            '<div class="player-stat-box"><strong>' + esc(cTot.oversText) + "</strong><span>Career Overs</span></div>" +
+            '<div class="player-stat-box"><strong>' + cTot.fieldingTotal + "</strong><span>Career C / RO</span></div>" +
+            "</div>"
+          : "") +
+        '<div style="border:1px solid var(--border-light);border-radius:8px;overflow:hidden;background:var(--bg-page);">' +
+        trRowsHtml +
+        "</div></div>";
+    }
+
     var adminPhotoEditor = ui.isAdmin
       ? '<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border-light);">' +
-        '<div class="pad-group-label">Admin: Update Player Photo</div>' +
+        '<div class="pad-group-label">Admin: Update Saved Player Profile &amp; Photo</div>' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">' +
+        '<select class="form-control" id="ppRole"><option value="">Role...</option><option value="BATSMAN"' + (role === "BATSMAN" ? " selected" : "") + '>BATSMAN</option><option value="BOWLER"' + (role === "BOWLER" ? " selected" : "") + '>BOWLER</option><option value="ALL-ROUNDER"' + (role === "ALL-ROUNDER" ? " selected" : "") + '>ALL-ROUNDER</option><option value="WICKETKEEPER"' + (role === "WICKETKEEPER" ? " selected" : "") + ">WICKETKEEPER</option></select>" +
+        '<input class="form-control" id="ppAge" type="number" min="5" max="90" placeholder="Age" value="' + esc(age) + '" />' +
+        '<select class="form-control" id="ppHand"><option value="">Batting Hand...</option><option value="Right Handed"' + (/right/i.test(hand) ? " selected" : "") + '>Right Handed</option><option value="Left Handed"' + (/left/i.test(hand) ? " selected" : "") + ">Left Handed</option></select>" +
+        '<input class="form-control" id="ppBowl" placeholder="Bowling Style" value="' + esc(bowl) + '" />' +
+        "</div>" +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
         '<input class="form-control" id="ppPhotoUrl" style="flex:1;min-width:160px;" placeholder="Paste Google Drive / image URL..." value="' + esc(player.photo || prof.photo || "") + '" />' +
-        '<button class="btn btn-primary btn-sm" type="button" id="ppSaveUrlBtn">Save URL</button>' +
+        '<button class="btn btn-primary btn-sm" type="button" id="ppSaveUrlBtn">Save Info</button>' +
         '<label class="btn btn-sm" style="cursor:pointer;">Upload<input type="file" id="ppFileInp" accept="image/*" class="hidden" /></label>' +
         "</div></div>"
       : "";
@@ -915,11 +956,12 @@
     openModal(
       "Player Profile",
       '<div class="player-profile-hero">' +
-      renderPlayerPhotoImg(player, "player-profile-photo") +
+      renderPlayerPhotoImg(Object.assign({}, player, { photo: player.photo || prof.photo || "" }), "player-profile-photo") +
       '<h3 class="player-profile-name">' + esc(player.name) + "</h3>" +
       (team ? '<div class="player-profile-team">' + teamChip(team) + "<span>" + esc(team.name) + "</span></div>" : "") +
       (bioPills.length ? '<div class="player-bio-pills">' + bioPills.map(function (b) { return '<span class="player-bio-pill">' + esc(b) + "</span>"; }).join("") + "</div>" : "") +
       "</div>" +
+      '<div class="pad-group-label" style="margin-bottom:6px;">' + esc((ui.state.tournament && ui.state.tournament.name) || "Current Tournament") + " Stats</div>" +
       '<div class="player-stats-grid">' +
       '<div class="player-stat-box"><strong>' + stats.matches + "</strong><span>Matches</span></div>" +
       '<div class="player-stat-box"><strong>' + stats.runs + "</strong><span>Runs (HS " + esc(stats.hsText) + ")</span></div>" +
@@ -928,9 +970,28 @@
       '<div class="player-stat-box"><strong>' + esc(stats.oversText) + "</strong><span>Overs</span></div>" +
       '<div class="player-stat-box"><strong>' + (stats.catches + stats.runOuts + stats.stumpings) + "</strong><span>Catches / RO</span></div>" +
       "</div>" +
+      careerSectionHtml +
       adminPhotoEditor,
       '<button class="btn btn-primary" type="button" id="ppCloseBtn">Close</button>'
     );
+
+    function syncPlayerProfileAcrossTournaments(updated) {
+      var matchKey = String(updated.name || "").trim().toLowerCase();
+      if (!matchKey || !ui.store || !Array.isArray(ui.store.tournaments)) return;
+      ui.store.tournaments.forEach(function (tr) {
+        (tr.teams || []).forEach(function (tm) {
+          (tm.players || []).forEach(function (pl) {
+            if (pl && String(pl.name || "").trim().toLowerCase() === matchKey) {
+              if (updated.photo !== undefined) pl.photo = updated.photo;
+              if (updated.role !== undefined) pl.role = updated.role;
+              if (updated.age !== undefined) pl.age = updated.age;
+              if (updated.handedness !== undefined) pl.handedness = updated.handedness;
+              if (updated.bowlingStyle !== undefined) pl.bowlingStyle = updated.bowlingStyle;
+            }
+          });
+        });
+      });
+    }
 
     document.getElementById("ppCloseBtn").onclick = closeModal;
     if (ui.isAdmin) {
@@ -940,8 +1001,14 @@
       if (saveUrlBtn) {
         saveUrlBtn.onclick = function () {
           player.photo = (urlInp.value || "").trim();
-          saveState();
-          showToast("Player photo updated!");
+          player.role = (document.getElementById("ppRole").value || "").trim();
+          var aVal = Number(document.getElementById("ppAge").value);
+          player.age = aVal > 0 ? aVal : null;
+          player.handedness = (document.getElementById("ppHand").value || "").trim();
+          player.bowlingStyle = (document.getElementById("ppBowl").value || "").trim();
+          syncPlayerProfileAcrossTournaments(player);
+          saveState("store");
+          showToast("Player profile & photo saved for all tournaments!");
           openPlayerPhotoModal(team ? team.id : "", player.id);
           renderAll();
         };
@@ -953,8 +1020,9 @@
           var rd = new FileReader();
           rd.onload = function () {
             player.photo = rd.result;
-            saveState();
-            showToast("Player photo uploaded!");
+            syncPlayerProfileAcrossTournaments(player);
+            saveState("store");
+            showToast("Player photo uploaded & saved for all tournaments!");
             openPlayerPhotoModal(team ? team.id : "", player.id);
             renderAll();
           };
@@ -3172,6 +3240,15 @@
       '<div class="form-field full"><button class="btn btn-primary" type="submit" style="align-self:flex-start;">+ Create Team</button></div>' +
       "</form></div></div>";
 
+    var savedReg = E.getSavedPlayerRegistry(ui.store);
+    var savedDatalistHtml = '<datalist id="savedPlayersDatalist">' +
+      Object.keys(savedReg).sort().map(function (k) {
+        var sp = savedReg[k];
+        var meta = [sp.role, sp.hand].filter(Boolean).join(" · ");
+        return '<option value="' + esc(sp.name) + '"' + (meta ? ' label="' + esc(meta) + '"' : "") + "></option>";
+      }).join("") +
+      "</datalist>";
+
     var grid = '<div class="teams-admin-grid">' + teams.map(function (t) {
       return (
         '<div class="team-admin-card">' +
@@ -3186,7 +3263,7 @@
         '<button class="btn btn-xs btn-danger" type="button" data-action="delete-team" data-id="' + esc(t.id) + '">✕</button>' +
         "</div></div>" +
         '<div style="padding:8px 12px;border-bottom:1px solid var(--border-light);display:flex;gap:6px;">' +
-        '<input class="form-control" style="flex:1;padding:5px 8px;" data-add-player-input="' + esc(t.id) + '" placeholder="Add player name..." />' +
+        '<input class="form-control" style="flex:1;padding:5px 8px;" list="savedPlayersDatalist" data-add-player-input="' + esc(t.id) + '" placeholder="Type saved or new player name..." />' +
         '<button class="btn btn-primary btn-xs" type="button" data-action="add-player" data-id="' + esc(t.id) + '">Add</button>' +
         "</div>" +
         (t.players.length
@@ -3208,7 +3285,7 @@
       );
     }).join("") + "</div>";
 
-    return groupBar + createCard + (teams.length ? grid : '<div class="empty-state"><h3>No teams yet</h3><p>Create your first team above and assign it to a group.</p></div>');
+    return savedDatalistHtml + groupBar + createCard + (teams.length ? grid : '<div class="empty-state"><h3>No teams yet</h3><p>Create your first team above and assign it to a group.</p></div>');
   }
 
   function openEditTeamModal(teamId) {
@@ -3281,12 +3358,14 @@
     document.getElementById("bkSaveBtn").onclick = function () {
       var lines = (document.getElementById("bulkNames").value || "").split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
       if (!lines.length) { showToast("Enter at least one player name", "warn"); return; }
+      var matchedCount = 0;
       lines.forEach(function (name) {
-        t.players.push({ id: E.uid("p"), name: name, isCaptain: false, isWK: false });
+        if (E.findSavedPlayer(name, ui.store)) matchedCount += 1;
+        t.players.push(E.createPlayerRecord(name, ui.store));
       });
       saveState();
       closeModal();
-      showToast("Added " + lines.length + " players to " + t.code);
+      showToast("Added " + lines.length + " players to " + t.code + (matchedCount ? " (" + matchedCount + " saved profiles auto-loaded!)" : ""));
       renderAll();
     };
   }
@@ -3925,9 +4004,10 @@
     if (!name) return;
     var t = E.getTeam(ui.state, teamId);
     if (!t) return;
-    t.players.push({ id: E.uid("p"), name: name, isCaptain: false, isWK: false });
+    var saved = E.findSavedPlayer(name, ui.store);
+    t.players.push(E.createPlayerRecord(name, ui.store));
     saveState();
-    showToast("Added " + name + " to " + t.code);
+    showToast("Added " + ((saved && saved.name) || name) + " to " + t.code + (saved ? " (saved profile & photo loaded!)" : ""));
     renderAll();
   }
 

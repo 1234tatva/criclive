@@ -1050,6 +1050,164 @@ window.CRIC_ADMIN_PASSWORD = "2590";
     return (ext && ext[key]) || PLAYER_PROFILES[key] || null;
   }
 
+  function getSavedPlayerRegistry(store) {
+    var reg = {};
+    function mergeEntry(name, info) {
+      var cleanName = String(name || "").trim();
+      if (!cleanName) return;
+      var key = cleanName.toLowerCase();
+      var prev = reg[key] || { name: cleanName, age: null, role: "", hand: "", bowl: "", photo: "" };
+      reg[key] = {
+        name: prev.name || cleanName,
+        age: (info && info.age) || prev.age || null,
+        role: (info && (info.role || "")) || prev.role || "",
+        hand: (info && (info.hand || info.handedness || "")) || prev.hand || "",
+        bowl: (info && (info.bowl || info.bowlingStyle || "")) || prev.bowl || "",
+        photo: (info && info.photo) || prev.photo || ""
+      };
+    }
+
+    var ext = (typeof window !== "undefined" && window.CRIC_PLAYER_PROFILES) || null;
+    Object.keys(PLAYER_PROFILES).forEach(function (k) {
+      var display = k.replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+      mergeEntry(display, PLAYER_PROFILES[k]);
+    });
+    if (ext) {
+      Object.keys(ext).forEach(function (k) {
+        var display = k.replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+        mergeEntry(display, ext[k]);
+      });
+    }
+    if (store && Array.isArray(store.tournaments)) {
+      store.tournaments.forEach(function (tr) {
+        (tr.teams || []).forEach(function (tm) {
+          (tm.players || []).forEach(function (p) {
+            if (p && p.name) mergeEntry(p.name, p);
+          });
+        });
+      });
+    }
+    return reg;
+  }
+
+  function findSavedPlayer(name, store) {
+    var key = String(name || "").trim().toLowerCase();
+    if (!key) return null;
+    var reg = getSavedPlayerRegistry(store);
+    return reg[key] || null;
+  }
+
+  function createPlayerRecord(name, store) {
+    var clean = String(name || "").trim();
+    var saved = findSavedPlayer(clean, store);
+    return {
+      id: uid("p"),
+      name: (saved && saved.name) || clean,
+      isCaptain: false,
+      isWK: false,
+      photo: (saved && saved.photo) || "",
+      age: (saved && saved.age) || null,
+      role: (saved && saved.role) || "",
+      handedness: (saved && saved.hand) || "",
+      bowlingStyle: (saved && saved.bowl) || ""
+    };
+  }
+
+  function computePlayerCareer(playerName, store) {
+    var key = String(playerName || "").trim().toLowerCase();
+    var totals = {
+      tournamentsPlayed: 0,
+      matches: 0, innings: 0, notOuts: 0,
+      runs: 0, ballsFaced: 0, fours: 0, sixes: 0,
+      highScore: 0, highScoreNO: false, hsText: "—",
+      batAvg: 0, batSR: 0,
+      legalBallsBowled: 0, oversText: "0.0", runsConceded: 0, wickets: 0,
+      bestW: 0, bestR: 9999, bestBowling: "—", bowlEco: 0, bowlAvg: 0,
+      catches: 0, runOuts: 0, stumpings: 0, fieldingTotal: 0,
+      totalImpact: 0, motmCount: 0
+    };
+    var perTournament = [];
+    if (!key || !store || !Array.isArray(store.tournaments)) {
+      return { totals: totals, perTournament: perTournament };
+    }
+
+    store.tournaments.forEach(function (tr) {
+      var lb = computeLeaderboard(tr);
+      var matching = (lb.all || []).filter(function (r) {
+        return String(r.name || "").trim().toLowerCase() === key;
+      });
+      if (!matching.length) return;
+
+      // Aggregate if player somehow appears in one tournament
+      var trAgg = {
+        tournamentId: tr.id,
+        tournamentName: (tr.tournament && tr.tournament.name) || "Tournament",
+        teamName: matching.map(function (m) { return m.teamName; }).filter(Boolean).join(" / "),
+        teamCode: matching.map(function (m) { return m.teamCode; }).filter(Boolean).join("/"),
+        matches: 0, runs: 0, highScore: 0, highScoreNO: false, hsText: "—",
+        wickets: 0, legalBallsBowled: 0, oversText: "0.0",
+        fieldingTotal: 0, totalImpact: 0, motmCount: 0
+      };
+
+      matching.forEach(function (r) {
+        totals.matches += r.matches;
+        totals.innings += r.innings;
+        totals.notOuts += r.notOuts;
+        totals.runs += r.runs;
+        totals.ballsFaced += r.ballsFaced;
+        totals.fours += r.fours;
+        totals.sixes += r.sixes;
+        if (r.highScore > totals.highScore || (r.highScore === totals.highScore && r.highScoreNO && !totals.highScoreNO)) {
+          totals.highScore = r.highScore;
+          totals.highScoreNO = r.highScoreNO;
+        }
+        totals.legalBallsBowled += r.legalBallsBowled;
+        totals.runsConceded += r.runsConceded;
+        totals.wickets += r.wickets;
+        if (r.bestW > totals.bestW || (r.bestW === totals.bestW && r.bestW > 0 && r.bestR < totals.bestR)) {
+          totals.bestW = r.bestW;
+          totals.bestR = r.bestR;
+        }
+        totals.catches += r.catches;
+        totals.runOuts += r.runOuts;
+        totals.stumpings += r.stumpings;
+        totals.fieldingTotal += r.fieldingTotal;
+        totals.totalImpact += r.totalImpact;
+        totals.motmCount += r.motmCount;
+
+        trAgg.matches += r.matches;
+        trAgg.runs += r.runs;
+        if (r.highScore > trAgg.highScore || (r.highScore === trAgg.highScore && r.highScoreNO && !trAgg.highScoreNO)) {
+          trAgg.highScore = r.highScore;
+          trAgg.highScoreNO = r.highScoreNO;
+        }
+        trAgg.wickets += r.wickets;
+        trAgg.legalBallsBowled += r.legalBallsBowled;
+        trAgg.fieldingTotal += r.fieldingTotal;
+        trAgg.totalImpact += r.totalImpact;
+        trAgg.motmCount += r.motmCount;
+      });
+
+      trAgg.oversText = formatOvers(trAgg.legalBallsBowled);
+      trAgg.hsText = trAgg.matches > 0 && trAgg.highScore > 0 ? (trAgg.highScore + (trAgg.highScoreNO ? "*" : "")) : (trAgg.matches > 0 ? "0" : "—");
+      if (trAgg.matches > 0 || trAgg.totalImpact > 0) {
+        totals.tournamentsPlayed += 1;
+      }
+      perTournament.push(trAgg);
+    });
+
+    var outs = totals.innings - totals.notOuts;
+    totals.batAvg = outs > 0 ? (totals.runs / outs) : (totals.runs > 0 ? totals.runs : 0);
+    totals.batSR = totals.ballsFaced > 0 ? (totals.runs / totals.ballsFaced) * 100 : 0;
+    totals.oversText = formatOvers(totals.legalBallsBowled);
+    totals.bowlEco = totals.legalBallsBowled > 0 ? (totals.runsConceded / (totals.legalBallsBowled / 6)) : 0;
+    totals.bowlAvg = totals.wickets > 0 ? (totals.runsConceded / totals.wickets) : 0;
+    totals.bestBowling = totals.bestW > 0 ? (totals.bestW + "/" + totals.bestR) : "—";
+    totals.hsText = totals.innings > 0 ? (totals.highScore + (totals.highScoreNO ? "*" : "")) : "—";
+
+    return { totals: totals, perTournament: perTournament };
+  }
+
   function resolveTeamLogo(teamId, fallback) {
     var ext = (typeof window !== "undefined" && window.CRIC_TEAM_LOGOS) || null;
     if (ext && teamId && ext[teamId]) return ext[teamId];
@@ -1660,6 +1818,10 @@ window.CRIC_ADMIN_PASSWORD = "2590";
     getGroupKeys: getGroupKeys,
     getTournamentRules: getTournamentRules,
     getPlayerProfile: getPlayerProfile,
+    getSavedPlayerRegistry: getSavedPlayerRegistry,
+    findSavedPlayer: findSavedPlayer,
+    createPlayerRecord: createPlayerRecord,
+    computePlayerCareer: computePlayerCareer,
     getPlayerAvatarSvg: getPlayerAvatarSvg,
     getPlayerPhoto: getPlayerPhoto,
     isPowerBallDelivery: isPowerBallDelivery,
