@@ -71,11 +71,21 @@
     return fetch(url, { method: "DELETE" }).then(function (r) { return r.ok; }).catch(function () { return false; });
   }
 
+  function getGDriveUploadUrl() {
+    var raw = (window.CRIC_GDRIVE_UPLOAD_URL || "").trim();
+    if (!raw) {
+      try { raw = (localStorage.getItem("criclive_gdrive_url") || "").trim(); } catch (e) {}
+    }
+    return raw;
+  }
+
   function buildBroadcasterUrl(tid, mid) {
     var base = window.location.origin + window.location.pathname;
     var cloud = getCloudBaseUrl();
+    var gdrive = getGDriveUploadUrl();
     var qs = "?stream=1&tid=" + encodeURIComponent(tid) + "&mid=" + encodeURIComponent(mid);
     if (cloud) qs += "&cloud=" + encodeURIComponent(cloud);
+    if (gdrive) qs += "&gdrive=" + encodeURIComponent(gdrive);
     return base + qs;
   }
 
@@ -574,6 +584,12 @@
       try { localStorage.setItem("criclive_cloud_url", window.CRIC_CLOUD_SYNC_URL); } catch (e) {}
     }
 
+    var gdriveParam = params.get("gdrive") || "";
+    if (gdriveParam) {
+      window.CRIC_GDRIVE_UPLOAD_URL = gdriveParam.trim();
+      try { localStorage.setItem("criclive_gdrive_url", window.CRIC_GDRIVE_UPLOAD_URL); } catch (e) {}
+    }
+
     document.body.innerHTML =
       '<div class="bc-cam-shell">' +
       '<video id="bcCamRawVideo" autoplay muted playsinline style="position:fixed;width:2px;height:2px;opacity:0.01;pointer-events:none;left:-10px;top:-10px;"></video>' +
@@ -588,8 +604,8 @@
       "</div></div>" +
       '<div id="bcCamOverlay" class="bc-overlay-mount"></div>' +
       '<div id="bcCamDownloadBar" class="bc-download-bar hidden">' +
-      '<span>Match recording ready!</span>' +
-      '<a id="bcCamDownloadLink" class="btn btn-primary btn-sm" download="criclive-match.webm">⬇ Save Full Match Video</a>' +
+      '<span id="bcCamUploadStatus">Match recording ready!</span>' +
+      '<a id="bcCamDownloadLink" class="btn btn-primary btn-sm" download="criclive-match.webm">⬇ Save Video</a>' +
       "</div></div>";
 
     var rawVideo = document.getElementById("bcCamRawVideo");
@@ -604,6 +620,7 @@
     var overlayEl = document.getElementById("bcCamOverlay");
     var dlBar = document.getElementById("bcCamDownloadBar");
     var dlLink = document.getElementById("bcCamDownloadLink");
+    var uploadStatusEl = document.getElementById("bcCamUploadStatus");
     var resBadge = document.getElementById("bcCamResBadge");
 
     var state = null;
@@ -796,9 +813,61 @@
         recorder.onstop = function () {
           if (chunks.length) {
             var blob = new Blob(chunks, { type: "video/webm" });
+            var fileName = "criclive-" + mid + "-" + Date.now() + ".webm";
             dlLink.href = URL.createObjectURL(blob);
-            dlLink.download = "criclive-" + mid + ".webm";
+            dlLink.download = fileName;
             dlBar.classList.remove("hidden");
+
+            var gdriveUrl = getGDriveUploadUrl();
+            if (!gdriveUrl) {
+              if (uploadStatusEl) uploadStatusEl.textContent = "Recording saved! (Add Google Drive URL in sync-config.js for auto-upload)";
+              return;
+            }
+            if (uploadStatusEl) uploadStatusEl.textContent = "⏳ Uploading to Google Drive...";
+            var reader = new FileReader();
+            reader.onloadend = function () {
+              var dataUrl = String(reader.result || "");
+              var commaIdx = dataUrl.indexOf(",");
+              var base64Data = commaIdx !== -1 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+              fetch(gdriveUrl, {
+                method: "POST",
+                body: JSON.stringify({
+                  fileName: fileName,
+                  mimeType: "video/webm",
+                  base64Data: base64Data
+                })
+              })
+                .then(function (r) { return r.json(); })
+                .then(function (res) {
+                  if (res && res.ok && res.url) {
+                    if (uploadStatusEl) uploadStatusEl.textContent = "✅ Saved to Google Drive! Viewers can now Watch Match.";
+                    // Publish Drive replay link automatically to Firebase!
+                    fbPatch(tid, mid, "", { replayUrl: res.url, status: "ended" });
+                    var base = getCloudBaseUrl();
+                    if (base) {
+                      fetch(base + "/tournaments/" + encodeURIComponent(tid) + "/matches.json")
+                        .then(function (mr) { return mr.ok ? mr.json() : null; })
+                        .then(function (matches) {
+                          if (!Array.isArray(matches)) return;
+                          var mIdx = matches.findIndex(function (x) { return x && x.id === mid; });
+                          if (mIdx !== -1) {
+                            fetch(base + "/tournaments/" + encodeURIComponent(tid) + "/matches/" + mIdx + "/replayUrl.json", {
+                              method: "PUT",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify(res.url)
+                            }).catch(function () {});
+                          }
+                        }).catch(function () {});
+                    }
+                  } else {
+                    if (uploadStatusEl) uploadStatusEl.textContent = "⚠ Drive upload failed — tap Save Video below";
+                  }
+                })
+                .catch(function () {
+                  if (uploadStatusEl) uploadStatusEl.textContent = "⚠ Drive upload error — tap Save Video below";
+                });
+            };
+            reader.readAsDataURL(blob);
           }
         };
         recorder.start(2000);
