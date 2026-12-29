@@ -2978,7 +2978,8 @@ button, a, .pts-row, .selector-chip, .nav-tab, .mob-nav-tab {
   width: 100%;
   height: 100%;
   border: none;
-  object-fit: cover;
+  object-fit: contain;
+  background: #000;
 }
 
 .bc-overlay-mount {
@@ -3297,7 +3298,8 @@ button, a, .pts-row, .selector-chip, .nav-tab, .mob-nav-tab {
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  background: #000;
 }
 .bc-cam-top {
   position: absolute;
@@ -3355,8 +3357,9 @@ button, a, .pts-row, .selector-chip, .nav-tab, .mob-nav-tab {
   white-space: nowrap;
   pointer-events: none;
 }
-@media (orientation: portrait) and (max-width: 900px) {
+@media (max-width: 900px) and (orientation: portrait) {
   .bc-rotate-hint { display: inline-flex; }
+  .bc-cam-shell { background: #000; }
 }
 
 @media (max-width: 560px) and (orientation: portrait) {

@@ -579,7 +579,13 @@
     function openCamera() {
       if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
       return navigator.mediaDevices.getUserMedia({
-        video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, aspectRatio: { ideal: 16 / 9 } },
+        video: {
+          facingMode: facing,
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          aspectRatio: { ideal: 16 / 9 },
+          resizeMode: "none"
+        },
         audio: true
       }).then(function (s) {
         stream = s;
