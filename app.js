@@ -1134,6 +1134,17 @@
     }
 
     var actionBtns = "";
+    if (match.status === "live" || match.status === "upcoming") {
+      actionBtns += '<button class="btn btn-sm btn-watch-live" type="button" data-action="watch-live" data-id="' + esc(match.id) + '">● Watch Live</button>';
+      if (ui.isAdmin) {
+        actionBtns += '<button class="btn btn-sm" type="button" data-action="stream-match" data-id="' + esc(match.id) + '" title="Stream with phone camera (QR)">📹 Stream</button>';
+      }
+    } else if (match.status === "completed") {
+      actionBtns += '<button class="btn btn-sm btn-watch-match" type="button" data-action="watch-live" data-id="' + esc(match.id) + '">▶ Watch Match</button>';
+      if (ui.isAdmin) {
+        actionBtns += '<button class="btn btn-sm" type="button" data-action="stream-match" data-id="' + esc(match.id) + '" title="Save replay video link">📹 Video</button>';
+      }
+    }
     if (match.status !== "upcoming") {
       actionBtns += '<button class="btn btn-sm" type="button" data-action="open-scorecard" data-id="' + esc(match.id) + '">Scorecard</button>';
     }
@@ -1315,7 +1326,12 @@
       ' <span class="badge badge-group">' + esc(match.stage) + "</span> · " +
       '<span style="color:var(--text-secondary);font-size:12.5px;">' + esc(match.overs) + " overs · " + esc(match.venue || "") + "</span>" +
       '<div style="font-size:12.5px;color:var(--primary-dark);font-weight:600;margin-top:2px;">' + esc(E.getMatchStatusText(match, ui.state)) + "</div></div>" +
-      '<div style="display:flex;gap:8px;align-items:center;">' +
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
+      (match.status === "completed"
+        ? '<button class="btn btn-sm btn-watch-match" type="button" data-action="watch-live" data-id="' + esc(match.id) + '">▶ Watch Match</button>'
+        : '<button class="btn btn-sm btn-watch-live" type="button" data-action="watch-live" data-id="' + esc(match.id) + '">● Watch Live</button>') +
+      (ui.isAdmin
+        ? '<button class="btn btn-sm" type="button" data-action="stream-match" data-id="' + esc(match.id) + '">📹 Stream Live</button>' : "") +
       (match.status === "live" ? '<span class="badge badge-live">Live Ball-by-Ball</span>' : "") +
       (ui.isAdmin && match.status === "live"
         ? '<button class="btn btn-primary btn-sm" type="button" data-action="go-scorer" data-id="' + esc(match.id) + '">Update Score</button>' : "") +
@@ -3900,6 +3916,29 @@
         ui.scorecardSection = el.getAttribute("data-section") || "scorecard";
         renderScorecardView();
         break;
+      case "watch-live":
+        if (window.CricStream) {
+          window.CricStream.openViewerModal(id, function () { return ui.state; });
+        }
+        break;
+      case "stream-match":
+        if (!requireAdmin()) return;
+        if (window.CricStream) {
+          window.CricStream.openAdminStreamModal(
+            id,
+            function () { return ui.state; },
+            function (mid, url) {
+              var mt = (ui.state.matches || []).find(function (x) { return x.id === mid; });
+              if (mt) {
+                mt.replayUrl = url;
+                saveState("match", mid);
+                showToast(url ? "Replay link saved! Viewers now see Watch Match." : "Replay link cleared.");
+                renderAll();
+              }
+            }
+          );
+        }
+        break;
       case "leader-tab":
         ui.leaderTab = el.getAttribute("data-tab");
         renderLeaderboardView();
@@ -4143,6 +4182,7 @@
     });
     document.addEventListener("click", onDocumentClick);
 
+    if (window.CricStream && window.CricStream.initBroadcasterIfRequested()) return;
     initSync();
   });
 })();

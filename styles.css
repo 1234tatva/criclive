@@ -125,6 +125,12 @@ button, input, select, textarea {
   padding: 4px 9px;
   border-radius: 999px;
   white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.sync-pill:hover {
+  background: rgba(255, 255, 255, 0.24);
 }
 
 .sync-dot {
@@ -2855,4 +2861,491 @@ button, a, .pts-row, .selector-chip, .nav-tab, .mob-nav-tab {
     margin-left: 3px;
     padding: 0 3px;
   }
+}
+
+/* ==========================================================================
+   CricLive — Live Streaming Player, QR Broadcaster & Broadcast TV Overlays
+   (Inspired by ICC Broadcast Ticker & Stadium VS Match Graphics)
+   ========================================================================== */
+.bc-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: rgba(2, 6, 23, 0.92);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+
+.bc-player-shell {
+  width: min(1100px, 100%);
+  max-height: 94vh;
+  background: #020617;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+}
+
+.bc-player-shell:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  max-height: 100vh;
+  border-radius: 0;
+  border: none;
+}
+
+.bc-topbar, .bc-cam-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  background: linear-gradient(180deg, rgba(2, 6, 23, 0.95), rgba(2, 6, 23, 0.7));
+  color: #fff;
+  flex-wrap: wrap;
+}
+
+.bc-topbar-left, .bc-topbar-right, .bc-cam-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bc-topbar-title {
+  font-size: 13px;
+  font-weight: 700;
+  opacity: 0.92;
+}
+
+.bc-live-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  background: #334155;
+  color: #fff;
+}
+.bc-live-dot.is-live { background: #dc2626; animation: bcPulse 1.5s infinite; }
+.bc-live-dot.is-replay { background: #009270; }
+.bc-live-dot.is-wait { background: #b45309; }
+
+@keyframes bcPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.65; }
+}
+
+.bc-icon-btn {
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 23, 42, 0.75);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 11px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.bc-icon-btn:hover { background: rgba(30, 41, 59, 0.95); }
+.bc-icon-btn.is-close { background: rgba(127, 29, 29, 0.85); border-color: rgba(248, 113, 113, 0.45); }
+.bc-icon-btn.is-start { background: #dc2626; border-color: #f87171; }
+.bc-icon-btn.is-stop { background: #b91c1c; border-color: #fca5a5; }
+
+.bc-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  min-height: 260px;
+  background: #000;
+  overflow: hidden;
+}
+
+.bc-player-shell:fullscreen .bc-stage {
+  flex: 1;
+  aspect-ratio: auto;
+}
+
+.bc-video, .bc-iframe, .bc-replay-mount, .bc-vs-mount {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: none;
+  object-fit: cover;
+}
+
+.bc-overlay-mount {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 10px;
+  padding: 0 10px;
+  pointer-events: none;
+  z-index: 20;
+}
+
+/* ---------- Broadcast TV Bottom Ticker (Ref Image 1) ---------- */
+.bc-ticker {
+  display: grid;
+  grid-template-columns: 52px minmax(120px, 1fr) minmax(200px, 1.5fr) minmax(130px, 1fr) 52px;
+  align-items: stretch;
+  background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  min-height: 56px;
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+}
+
+.bc-ticker-flag {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+  padding: 4px;
+}
+.bc-ticker-flag.left { border-right: 3px solid #1e1b4b; }
+.bc-ticker-flag.right { border-left: 3px solid #1e1b4b; }
+
+.bc-ticker-logo {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.bc-logo-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 900;
+  font-size: 12px;
+  letter-spacing: 0.3px;
+}
+
+.bc-ticker-batters {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 4px 10px;
+  gap: 2px;
+  min-width: 0;
+}
+
+.bc-bat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: #334155;
+  line-height: 1.25;
+}
+.bc-bat-row.is-striker {
+  color: #0f172a;
+  font-weight: 800;
+}
+.bc-bat-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.bc-strike-arrow {
+  color: #e11d48;
+  font-size: 13px;
+  font-weight: 900;
+}
+.bc-bat-runs {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.bc-bat-runs strong { color: #0f172a; font-size: 13px; margin-right: 4px; }
+.bc-bat-runs small { color: #64748b; font-size: 11px; font-weight: 600; }
+
+.bc-ticker-center {
+  background: linear-gradient(180deg, #3b0764 0%, #1e1b4b 100%);
+  color: #fff;
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 16px;
+  gap: 2px;
+}
+
+.bc-ticker-main-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.bc-ticker-match {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  color: #e9d5ff;
+}
+.bc-ticker-score-pill {
+  background: linear-gradient(90deg, #e11d48, #db2777);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 900;
+  padding: 1px 10px;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.3px;
+}
+.bc-pb-chip {
+  background: #f59e0b;
+  color: #451a03;
+  font-size: 10px;
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+.bc-ticker-overs {
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff;
+}
+.bc-ticker-sub {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  color: #f8fafc;
+  text-transform: uppercase;
+}
+
+.bc-ticker-bowler {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 4px 10px;
+  gap: 3px;
+  min-width: 0;
+}
+.bc-bw-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  color: #0f172a;
+}
+.bc-bw-name {
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bc-bw-fig { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bc-bw-fig strong { font-size: 13px; margin-right: 3px; }
+.bc-bw-fig small { color: #64748b; font-size: 11px; font-weight: 700; }
+
+.bc-bw-balls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.bc-ball {
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  border: 1.5px solid #475569;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 800;
+  color: #0f172a;
+  background: #fff;
+}
+.bc-ball.is-empty { border-color: #94a3b8; background: transparent; }
+.bc-ball.is-w { background: #dc2626; border-color: #991b1b; color: #fff; }
+.bc-ball.is-4 { background: #0284c7; border-color: #0369a1; color: #fff; }
+.bc-ball.is-6 { background: #7c3aed; border-color: #5b21b6; color: #fff; }
+.bc-ball.is-ex { background: #f59e0b; border-color: #b45309; color: #451a03; }
+
+/* ---------- Stadium VS Pre-Match Screen (Ref Image 2) ---------- */
+.bc-vs-screen {
+  width: 100%;
+  height: 100%;
+  background:
+    radial-gradient(circle at 50% 25%, rgba(59, 130, 246, 0.55), transparent 55%),
+    linear-gradient(180deg, #0b1f5c 0%, #102a82 60%, #15803d 100%);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 16px 76px;
+  text-align: center;
+  gap: 10px;
+}
+
+.bc-vs-ribbon-wrap { display: flex; flex-direction: column; align-items: center; }
+.bc-vs-tourney {
+  background: linear-gradient(90deg, #991b1b, #dc2626, #991b1b);
+  padding: 5px 24px;
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+  border-radius: 6px 6px 0 0;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+.bc-vs-stage {
+  background: #f8fafc;
+  color: #991b1b;
+  font-size: 11px;
+  font-weight: 900;
+  padding: 2px 18px;
+  border-radius: 0 0 8px 8px;
+  letter-spacing: 0.8px;
+}
+
+.bc-vs-main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  width: 100%;
+  max-width: 720px;
+}
+.bc-vs-side {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.bc-vs-shield {
+  width: 96px;
+  height: 96px;
+  background: #ffffff;
+  border-radius: 14px 14px 36px 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  border: 3px solid rgba(255, 255, 255, 0.9);
+  padding: 8px;
+}
+.bc-vs-logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+}
+.bc-vs-team-bar {
+  background: linear-gradient(180deg, #1e293b, #020617);
+  border: 1.5px solid #cbd5e1;
+  padding: 4px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bc-vs-center {
+  font-size: 38px;
+  font-weight: 900;
+  font-style: italic;
+  color: #f8fafc;
+  text-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+}
+.bc-vs-venue {
+  background: rgba(255, 255, 255, 0.92);
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 4px 18px;
+  border-radius: 999px;
+}
+.bc-vs-status {
+  font-size: 12px;
+  font-weight: 700;
+  color: #fde68a;
+}
+
+/* ---------- Phone Camera Broadcaster ---------- */
+.bc-cam-shell {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  overflow: hidden;
+}
+.bc-cam-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.bc-cam-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 30;
+}
+.bc-download-bar {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 35;
+  background: rgba(2, 6, 23, 0.92);
+  border: 1px solid #009270;
+  color: #fff;
+  padding: 8px 14px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.btn-watch-live {
+  background: #dc2626 !important;
+  color: #fff !important;
+  border-color: #b91c1c !important;
+  font-weight: 800 !important;
+}
+.btn-watch-match {
+  background: #0f766e !important;
+  color: #fff !important;
+  border-color: #0f766e !important;
+  font-weight: 800 !important;
+}
+
+@media (max-width: 720px) {
+  .bc-ticker {
+    grid-template-columns: 36px 1fr 36px;
+    min-height: auto;
+  }
+  .bc-ticker-batters, .bc-ticker-bowler { display: none; }
+  .bc-ticker-logo { width: 28px; height: 28px; }
+  .bc-ticker-center { clip-path: none; padding: 5px 8px; }
+  .bc-vs-shield { width: 68px; height: 68px; }
+  .bc-vs-center { font-size: 26px; }
+  .bc-vs-tourney { font-size: 13px; padding: 4px 14px; }
 }

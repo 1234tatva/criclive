@@ -1,0 +1,697 @@
+/* ==========================================================================
+   CricLive — Live Video Streaming (WebRTC + Firebase Signaling + QR Camera)
+   & Broadcast TV Score Overlay (Matches Uploaded Broadcast References)
+   ========================================================================== */
+(function () {
+  "use strict";
+
+  var ICE_CONFIG = {
+    iceServers: [
+      { urls: "stun:stun.l.google.com:19302" },
+      { urls: "stun:stun1.l.google.com:19302" }
+    ]
+  };
+
+  var activeViewer = null;
+  var activeBroadcaster = null;
+  var activeOverlayTimer = null;
+
+  function esc(str) {
+    return String(str === undefined || str === null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function getCloudBaseUrl() {
+    var raw = (window.CRIC_CLOUD_URL || "").trim();
+    if (!raw) {
+      try { raw = (localStorage.getItem("criclive_cloud_url") || "").trim(); } catch (e) {}
+    }
+    return raw.replace(/\/+$/, "");
+  }
+
+  function streamPath(tid, mid, sub) {
+    var base = getCloudBaseUrl();
+    if (!base) return "";
+    return base + "/streams/" + encodeURIComponent(tid) + "/" + encodeURIComponent(mid) + (sub ? "/" + sub : "") + ".json";
+  }
+
+  function fbGet(tid, mid, sub) {
+    var url = streamPath(tid, mid, sub);
+    if (!url) return Promise.resolve(null);
+    return fetch(url).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+  }
+
+  function fbPut(tid, mid, sub, data) {
+    var url = streamPath(tid, mid, sub);
+    if (!url) return Promise.resolve(false);
+    return fetch(url, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data)
+    }).then(function (r) { return r.ok; }).catch(function () { return false; });
+  }
+
+  function fbPatch(tid, mid, sub, data) {
+    var url = streamPath(tid, mid, sub);
+    if (!url) return Promise.resolve(false);
+    return fetch(url, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data)
+    }).then(function (r) { return r.ok; }).catch(function () { return false; });
+  }
+
+  function fbDelete(tid, mid, sub) {
+    var url = streamPath(tid, mid, sub);
+    if (!url) return Promise.resolve(false);
+    return fetch(url, { method: "DELETE" }).then(function (r) { return r.ok; }).catch(function () { return false; });
+  }
+
+  function buildBroadcasterUrl(tid, mid) {
+    var base = window.location.origin + window.location.pathname;
+    var cloud = getCloudBaseUrl();
+    var qs = "?stream=1&tid=" + encodeURIComponent(tid) + "&mid=" + encodeURIComponent(mid);
+    if (cloud) qs += "&cloud=" + encodeURIComponent(cloud);
+    return base + qs;
+  }
+
+  function toEmbedUrl(url) {
+    var u = String(url || "").trim();
+    if (!u) return { type: "none", url: "" };
+    // YouTube
+    var yt = u.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/live\/|youtube\.com\/embed\/)([A-Za-z0-9_-]{6,})/);
+    if (yt) return { type: "iframe", url: "https://www.youtube.com/embed/" + yt[1] + "?autoplay=1&rel=0" };
+    // Google Drive file
+    var gd = u.match(/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/);
+    if (gd) return { type: "iframe", url: "https://drive.google.com/file/d/" + gd[1] + "/preview" };
+    // Direct video
+    if (/\.(mp4|webm|ogg|m3u8)(\?|$)/i.test(u)) return { type: "video", url: u };
+    return { type: "iframe", url: u };
+  }
+
+  function logoHtml(team, cls) {
+    if (team && team.logo) {
+      return '<img class="' + esc(cls || "bc-logo-img") + '" src="' + esc(team.logo) + '" alt="' + esc(team.code || "") + '" />';
+    }
+    var col = (team && team.color) || "#009270";
+    var code = (team && team.code) || "TM";
+    return '<span class="' + esc(cls || "bc-logo-img") + ' bc-logo-badge" style="background:' + esc(col) + ';">' + esc(code.slice(0, 3)) + "</span>";
+  }
+
+  /* ---------- Broadcast Pre-Match / Waiting VS Screen (Ref Image 2) ---------- */
+  function buildVsScreenHtml(match, state, statusMsg, replayBtnHtml) {
+    var E = window.CricEngine;
+    var t1 = E.getTeam(state, match.team1Id);
+    var t2 = E.getTeam(state, match.team2Id);
+    var tourneyName = (state && state.tournament && state.tournament.name) || "CRICLIVE";
+    var stage = match.stage || "MATCH " + (match.matchNo || "");
+    var venue = match.venue || (state && state.tournament && state.tournament.subtitle) || "Live on CricLive";
+
+    return (
+      '<div class="bc-vs-screen">' +
+      '<div class="bc-vs-ribbon-wrap">' +
+      '<div class="bc-vs-tourney">' + esc(tourneyName.toUpperCase()) + "</div>" +
+      '<div class="bc-vs-stage">' + esc(stage.toUpperCase()) + "</div>" +
+      "</div>" +
+      '<div class="bc-vs-main">' +
+      '<div class="bc-vs-side">' +
+      '<div class="bc-vs-shield">' + logoHtml(t1, "bc-vs-logo") + "</div>" +
+      '<div class="bc-vs-team-bar">' + esc((t1 ? t1.name : "TEAM 1").toUpperCase()) + "</div>" +
+      "</div>" +
+      '<div class="bc-vs-center">VS</div>' +
+      '<div class="bc-vs-side">' +
+      '<div class="bc-vs-shield">' + logoHtml(t2, "bc-vs-logo") + "</div>" +
+      '<div class="bc-vs-team-bar">' + esc((t2 ? t2.name : "TEAM 2").toUpperCase()) + "</div>" +
+      "</div>" +
+      "</div>" +
+      '<div class="bc-vs-venue">' + esc(venue) + "</div>" +
+      '<div class="bc-vs-status">' + esc(statusMsg || "Waiting for camera feed...") + (replayBtnHtml || "") + "</div>" +
+      "</div>"
+    );
+  }
+
+  /* ---------- Broadcast Bottom TV Score Ticker Bar (Ref Image 1) ---------- */
+  function buildScoreOverlayHtml(match, state) {
+    var E = window.CricEngine;
+    if (!match || !state) return "";
+    var t1 = E.getTeam(state, match.team1Id);
+    var t2 = E.getTeam(state, match.team2Id);
+    var innings = match.innings || [];
+
+    if (!innings.length) {
+      return (
+        '<div class="bc-ticker">' +
+        '<div class="bc-ticker-flag left">' + logoHtml(t1, "bc-ticker-logo") + "</div>" +
+        '<div class="bc-ticker-batters" style="justify-content:center;font-weight:800;color:#1e293b;">' + esc(t1 ? t1.name : "Team 1") + "</div>" +
+        '<div class="bc-ticker-center">' +
+        '<div class="bc-ticker-main-row">' +
+        '<span class="bc-ticker-match">' + esc((t1 ? t1.code : "T1") + " v " + (t2 ? t2.code : "T2")) + "</span>" +
+        '<span class="bc-ticker-score-pill">TOSS / SOON</span>' +
+        '<span class="bc-ticker-overs">' + esc(match.overs || 6) + " OVERS</span>" +
+        "</div>" +
+        '<div class="bc-ticker-sub">' + esc(match.scheduledTime || "LIVE STREAM READY") + "</div>" +
+        "</div>" +
+        '<div class="bc-ticker-bowler" style="justify-content:center;font-weight:800;color:#1e293b;">' + esc(t2 ? t2.name : "Team 2") + "</div>" +
+        '<div class="bc-ticker-flag right">' + logoHtml(t2, "bc-ticker-logo") + "</div>" +
+        "</div>"
+      );
+    }
+
+    var idx = Math.min(innings.length - 1, Math.max(0, Number(match.currentInningsIndex) || 0));
+    var inn = innings[idx];
+    var sc = E.computeInnings(inn, state);
+    var batTeam = sc.batTeam || t1;
+    var bowlTeam = sc.bowlTeam || t2;
+
+    var striker = inn.strikerId ? sc.batterMap[inn.strikerId] : null;
+    var nonStriker = inn.nonStrikerId ? sc.batterMap[inn.nonStrikerId] : null;
+    var bowler = inn.currentBowlerId ? sc.bowlerMap[inn.currentBowlerId] : (inn.lastBowlerId ? sc.bowlerMap[inn.lastBowlerId] : null);
+
+    var batter1Html = striker
+      ? '<div class="bc-bat-row is-striker"><span class="bc-bat-name"><span class="bc-strike-arrow">▸</span>' + esc(striker.name.toUpperCase()) + '</span><span class="bc-bat-runs"><strong>' + striker.runs + "</strong> <small>" + striker.balls + "</small></span></div>"
+      : '<div class="bc-bat-row"><span class="bc-bat-name">—</span><span class="bc-bat-runs"></span></div>';
+    var batter2Html = nonStriker
+      ? '<div class="bc-bat-row"><span class="bc-bat-name">' + esc(nonStriker.name.toUpperCase()) + '</span><span class="bc-bat-runs"><strong>' + nonStriker.runs + "</strong> <small>" + nonStriker.balls + "</small></span></div>"
+      : '<div class="bc-bat-row"><span class="bc-bat-name">—</span><span class="bc-bat-runs"></span></div>';
+
+    var pbRules = E.getTournamentRules(state);
+    var isNextPB = match.status === "live" && E.isPowerBallDelivery(null, sc.legalBalls, state);
+    var pbChip = isNextPB ? '<span class="bc-pb-chip">⚡ PB ×' + pbRules.powerBallMultiplier + "</span>" : "";
+
+    var subText = "";
+    if (match.status === "completed") {
+      subText = (match.resultText || "MATCH COMPLETED").toUpperCase();
+    } else if (idx === 1 || idx === 3) {
+      var prevSum = E.computeInnings(innings[idx - 1], state);
+      var target = prevSum.runs + 1;
+      var maxBalls = (idx >= 2 ? 1 : (Number(match.overs) || 6)) * 6;
+      var need = Math.max(0, target - sc.runs);
+      var left = Math.max(0, maxBalls - sc.legalBalls);
+      subText = need === 0 ? (batTeam ? batTeam.code : "TEAM") + " WON" : "NEED " + need + " RUNS FROM " + left + " BALLS";
+    } else {
+      subText = (idx >= 2 ? "SUPER OVER · " : "") + "CRR " + sc.runRate + " · " + (batTeam ? batTeam.code : "") + " BATTING";
+    }
+
+    var ovBalls = sc.currentOverBalls.length > 0
+      ? sc.currentOverBalls
+      : (sc.overs.length ? sc.overs[sc.overs.length - 1].balls : []);
+    var ballsHtml = "";
+    for (var i = 0; i < 6; i++) {
+      var b = ovBalls[i];
+      if (b) {
+        var lbl = b.badgeLabel === "•" ? "0" : b.badgeLabel;
+        var cls = "bc-ball" + (b.wicket ? " is-w" : (b.runsOffBat === 4 ? " is-4" : (b.runsOffBat === 6 ? " is-6" : (b.extraType ? " is-ex" : ""))));
+        ballsHtml += '<span class="' + cls + '">' + esc(lbl) + "</span>";
+      } else {
+        ballsHtml += '<span class="bc-ball is-empty"></span>';
+      }
+    }
+
+    var bwHtml = bowler
+      ? '<div class="bc-bw-top"><span class="bc-bw-name">' + esc(bowler.name.toUpperCase()) + '</span><span class="bc-bw-fig"><strong>' + bowler.wickets + "-" + bowler.runs + "</strong> <small>" + esc(bowler.oversText) + "</small></span></div>"
+      : '<div class="bc-bw-top"><span class="bc-bw-name">BOWLER</span><span class="bc-bw-fig">—</span></div>';
+
+    return (
+      '<div class="bc-ticker">' +
+      '<div class="bc-ticker-flag left">' + logoHtml(batTeam, "bc-ticker-logo") + "</div>" +
+      '<div class="bc-ticker-batters">' + batter1Html + batter2Html + "</div>" +
+      '<div class="bc-ticker-center">' +
+      '<div class="bc-ticker-main-row">' +
+      '<span class="bc-ticker-match">' + esc((batTeam ? batTeam.code : "T1") + " v " + (bowlTeam ? bowlTeam.code : "T2")) + "</span>" +
+      '<span class="bc-ticker-score-pill">' + sc.runs + "-" + sc.wickets + "</span>" +
+      pbChip +
+      '<span class="bc-ticker-overs">' + esc(sc.oversText) + " OVERS</span>" +
+      "</div>" +
+      '<div class="bc-ticker-sub">' + esc(subText) + "</div>" +
+      "</div>" +
+      '<div class="bc-ticker-bowler">' + bwHtml + '<div class="bc-bw-balls">' + ballsHtml + "</div></div>" +
+      '<div class="bc-ticker-flag right">' + logoHtml(bowlTeam, "bc-ticker-logo") + "</div>" +
+      "</div>"
+    );
+  }
+
+  /* ---------- Viewer Modal ("Watch Live" / "Watch Match") ---------- */
+  function stopViewer() {
+    if (activeOverlayTimer) { clearInterval(activeOverlayTimer); activeOverlayTimer = null; }
+    if (activeViewer) {
+      activeViewer.stopped = true;
+      if (activeViewer.pollTimer) clearInterval(activeViewer.pollTimer);
+      if (activeViewer.pc) { try { activeViewer.pc.close(); } catch (e) {} }
+      if (activeViewer.viewerId && activeViewer.tid && activeViewer.mid) {
+        fbDelete(activeViewer.tid, activeViewer.mid, "viewers/" + activeViewer.viewerId);
+      }
+      activeViewer = null;
+    }
+  }
+
+  function openViewerModal(matchId, getStateFn) {
+    stopViewer();
+    var state = getStateFn();
+    if (!state) return;
+    var match = (state.matches || []).find(function (m) { return m.id === matchId; });
+    if (!match) return;
+    var tid = state.id || "tr_mdl";
+    var replayUrl = match.replayUrl || "";
+
+    var overlay = document.createElement("div");
+    overlay.className = "bc-modal-backdrop";
+    overlay.id = "bcViewerModal";
+    overlay.innerHTML =
+      '<div class="bc-player-shell" id="bcPlayerShell">' +
+      '<div class="bc-topbar">' +
+      '<div class="bc-topbar-left">' +
+      '<span class="bc-live-dot" id="bcLiveStatus">● CONNECTING</span>' +
+      '<span class="bc-topbar-title">' + esc((state.tournament && state.tournament.name) || "CricLive") + " · Match " + esc(match.matchNo || "") + "</span>" +
+      "</div>" +
+      '<div class="bc-topbar-right">' +
+      '<button class="bc-icon-btn" id="bcFsBtn" type="button" title="Fullscreen">⛶ Fullscreen</button>' +
+      '<button class="bc-icon-btn is-close" id="bcCloseBtn" type="button">✕ Close</button>' +
+      "</div></div>" +
+      '<div class="bc-stage" id="bcStage">' +
+      '<video id="bcLiveVideo" class="bc-video hidden" autoplay playsinline controls></video>' +
+      '<div id="bcReplayMount" class="bc-replay-mount hidden"></div>' +
+      '<div id="bcVsMount" class="bc-vs-mount">' + buildVsScreenHtml(match, state, "Connecting to live stream...") + "</div>" +
+      '<div id="bcOverlayMount" class="bc-overlay-mount">' + buildScoreOverlayHtml(match, state) + "</div>" +
+      "</div></div>";
+    document.body.appendChild(overlay);
+
+    var liveVideo = document.getElementById("bcLiveVideo");
+    var replayMount = document.getElementById("bcReplayMount");
+    var vsMount = document.getElementById("bcVsMount");
+    var overlayMount = document.getElementById("bcOverlayMount");
+    var statusBadge = document.getElementById("bcLiveStatus");
+    var playerShell = document.getElementById("bcPlayerShell");
+
+    function showReplay(url) {
+      var emb = toEmbedUrl(url);
+      if (emb.type === "none") return;
+      liveVideo.classList.add("hidden");
+      vsMount.classList.add("hidden");
+      replayMount.classList.remove("hidden");
+      statusBadge.textContent = "▶ REPLAY";
+      statusBadge.className = "bc-live-dot is-replay";
+      if (emb.type === "video") {
+        replayMount.innerHTML = '<video class="bc-video" src="' + esc(emb.url) + '" controls autoplay playsinline></video>';
+      } else {
+        replayMount.innerHTML = '<iframe class="bc-iframe" src="' + esc(emb.url) + '" allow="autoplay; fullscreen" allowfullscreen></iframe>';
+      }
+    }
+
+    document.getElementById("bcCloseBtn").onclick = function () {
+      stopViewer();
+      if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    };
+    document.getElementById("bcFsBtn").onclick = function () {
+      if (!document.fullscreenElement) {
+        if (playerShell.requestFullscreen) playerShell.requestFullscreen().catch(function () {});
+      } else if (document.exitFullscreen) {
+        document.exitFullscreen().catch(function () {});
+      }
+    };
+
+    // Keep broadcast score ticker continuously synced with live CricLive state
+    activeOverlayTimer = setInterval(function () {
+      var st = getStateFn();
+      if (!st) return;
+      var m = (st.matches || []).find(function (x) { return x.id === matchId; });
+      if (!m) return;
+      overlayMount.innerHTML = buildScoreOverlayHtml(m, st);
+    }, 1000);
+
+    // If match already completed and has a saved replay, play it immediately
+    if (match.status === "completed" && replayUrl) {
+      showReplay(replayUrl);
+      return;
+    }
+
+    if (!getCloudBaseUrl()) {
+      vsMount.innerHTML = buildVsScreenHtml(match, state, "Cloud Live Sync is not configured yet.");
+      statusBadge.textContent = "● OFFLINE";
+      statusBadge.className = "bc-live-dot is-wait";
+      return;
+    }
+
+    var viewerId = "v_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+    var vObj = {
+      tid: tid, mid: matchId, viewerId: viewerId,
+      pc: null, pollTimer: null, stopped: false, connected: false,
+      lastSessionId: null, offered: false, iceSent: 0
+    };
+    activeViewer = vObj;
+
+    function startPeerForSession(sessionId) {
+      if (vObj.stopped) return;
+      if (vObj.pc) { try { vObj.pc.close(); } catch (e) {} }
+      vObj.lastSessionId = sessionId;
+      vObj.offered = false;
+      vObj.iceSent = 0;
+
+      var pc = new RTCPeerConnection(ICE_CONFIG);
+      vObj.pc = pc;
+
+      pc.ontrack = function (ev) {
+        if (ev.streams && ev.streams[0]) {
+          liveVideo.srcObject = ev.streams[0];
+          liveVideo.classList.remove("hidden");
+          vsMount.classList.add("hidden");
+          replayMount.classList.add("hidden");
+          statusBadge.textContent = "● LIVE";
+          statusBadge.className = "bc-live-dot is-live";
+          vObj.connected = true;
+          liveVideo.play().catch(function () {});
+        }
+      };
+
+      pc.onicecandidate = function (ev) {
+        if (ev.candidate && !vObj.stopped) {
+          fbPut(tid, matchId, "viewers/" + viewerId + "/viewerIce/" + (vObj.iceSent++), ev.candidate.toJSON());
+        }
+      };
+
+      pc.onconnectionstatechange = function () {
+        if (pc.connectionState === "failed" || pc.connectionState === "disconnected") {
+          vObj.connected = false;
+          statusBadge.textContent = "● RECONNECTING";
+          statusBadge.className = "bc-live-dot is-wait";
+        }
+      };
+
+      fbPut(tid, matchId, "viewers/" + viewerId, {
+        sessionId: sessionId,
+        requestedAt: Date.now()
+      });
+    }
+
+    var iceAdded = {};
+    function pollSignaling() {
+      if (vObj.stopped) return;
+      fbGet(tid, matchId, "").then(function (node) {
+        if (vObj.stopped) return;
+        if (!node) {
+          statusBadge.textContent = "● WAITING";
+          statusBadge.className = "bc-live-dot is-wait";
+          vsMount.innerHTML = buildVsScreenHtml(match, getStateFn() || state, "Waiting for admin to scan QR & start camera...");
+          return;
+        }
+        if (node.replayUrl && node.status === "ended") {
+          showReplay(node.replayUrl);
+          if (vObj.pollTimer) clearInterval(vObj.pollTimer);
+          return;
+        }
+        if (node.status !== "live" || !node.sessionId) {
+          statusBadge.textContent = "● WAITING";
+          statusBadge.className = "bc-live-dot is-wait";
+          if (!vObj.connected) {
+            vsMount.classList.remove("hidden");
+            liveVideo.classList.add("hidden");
+            vsMount.innerHTML = buildVsScreenHtml(match, getStateFn() || state, node.status === "ended" ? "Stream ended. Replay will appear once saved." : "Waiting for camera stream to start...");
+          }
+          return;
+        }
+
+        if (vObj.lastSessionId !== node.sessionId) {
+          startPeerForSession(node.sessionId);
+          return;
+        }
+
+        var myNode = node.viewers && node.viewers[viewerId];
+        if (!myNode || !vObj.pc) return;
+
+        if (myNode.offer && !vObj.offered) {
+          vObj.offered = true;
+          vObj.pc.setRemoteDescription(new RTCSessionDescription(myNode.offer))
+            .then(function () { return vObj.pc.createAnswer(); })
+            .then(function (ans) { return vObj.pc.setLocalDescription(ans).then(function () { return ans; }); })
+            .then(function (ans) {
+              return fbPatch(tid, matchId, "viewers/" + viewerId, { answer: { type: ans.type, sdp: ans.sdp } });
+            }).catch(function () {});
+        }
+
+        if (myNode.broadcasterIce && vObj.pc.remoteDescription) {
+          Object.keys(myNode.broadcasterIce).forEach(function (k) {
+            if (iceAdded[k]) return;
+            iceAdded[k] = true;
+            var cand = myNode.broadcasterIce[k];
+            if (cand) vObj.pc.addIceCandidate(new RTCIceCandidate(cand)).catch(function () {});
+          });
+        }
+      });
+    }
+
+    pollSignaling();
+    vObj.pollTimer = setInterval(pollSignaling, 1500);
+  }
+
+  /* ---------- Admin "Stream Match Live" Modal (QR Code + Replay Link) ---------- */
+  function openAdminStreamModal(matchId, getStateFn, saveReplayFn) {
+    var state = getStateFn();
+    if (!state) return;
+    var match = (state.matches || []).find(function (m) { return m.id === matchId; });
+    if (!match) return;
+    var tid = state.id || "tr_mdl";
+    var camUrl = buildBroadcasterUrl(tid, matchId);
+    var qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=" + encodeURIComponent(camUrl);
+
+    var backdrop = document.createElement("div");
+    backdrop.className = "modal-backdrop";
+    backdrop.id = "bcAdminStreamModal";
+    backdrop.innerHTML =
+      '<div class="modal-card" style="max-width:520px;">' +
+      '<div class="modal-head"><h3>📹 Stream Match Live — M' + esc(match.matchNo || "") + '</h3><button class="modal-close" id="bcsClose" type="button">✕</button></div>' +
+      '<div class="modal-body" style="display:flex;flex-direction:column;gap:14px;align-items:center;text-align:center;">' +
+      '<div style="font-size:13px;color:var(--text-secondary);">Scan this <strong>QR code</strong> with any phone camera to open the live broadcaster linked directly to this match &amp; live scorecard!</div>' +
+      '<div style="padding:12px;background:#fff;border:1px solid var(--border-light);border-radius:12px;box-shadow:var(--shadow-sm);">' +
+      '<img src="' + esc(qrUrl) + '" alt="Stream QR Code" style="width:210px;height:210px;display:block;" />' +
+      "</div>" +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">' +
+      '<button class="btn btn-primary btn-sm" id="bcsCopyBtn" type="button">📋 Copy Camera Link</button>' +
+      '<a class="btn btn-sm" href="' + esc(camUrl) + '" target="_blank" rel="noopener">📱 Open Camera Here</a>' +
+      '<button class="btn btn-sm" id="bcsPreviewBtn" type="button">▶ Watch Live Preview</button>' +
+      "</div>" +
+      '<div style="width:100%;text-align:left;border-top:1px solid var(--border-light);padding-top:12px;">' +
+      '<label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Save Full Match Replay Link (shows "Watch Match" to viewers)</label>' +
+      '<div style="display:flex;gap:6px;">' +
+      '<input class="form-control" id="bcsReplayUrl" style="flex:1;" placeholder="Paste YouTube / Google Drive / MP4 link..." value="' + esc(match.replayUrl || "") + '" />' +
+      '<button class="btn btn-primary btn-sm" id="bcsSaveReplayBtn" type="button">Save</button>' +
+      "</div>" +
+      '<div style="font-size:11px;color:var(--text-muted);margin-top:4px;">Tip: When the phone taps <strong>Stop &amp; Save</strong>, it downloads the full match video. Upload it to YouTube (Unlisted) or Google Drive and paste the link above!</div>' +
+      "</div></div></div>";
+    document.body.appendChild(backdrop);
+
+    function close() { if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop); }
+    document.getElementById("bcsClose").onclick = close;
+    backdrop.onclick = function (e) { if (e.target === backdrop) close(); };
+    document.getElementById("bcsCopyBtn").onclick = function () {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(camUrl).then(function () {
+          document.getElementById("bcsCopyBtn").textContent = "✓ Link Copied!";
+          setTimeout(function () { var b = document.getElementById("bcsCopyBtn"); if (b) b.textContent = "📋 Copy Camera Link"; }, 2000);
+        });
+      }
+    };
+    document.getElementById("bcsPreviewBtn").onclick = function () {
+      close();
+      openViewerModal(matchId, getStateFn);
+    };
+    document.getElementById("bcsSaveReplayBtn").onclick = function () {
+      var val = (document.getElementById("bcsReplayUrl").value || "").trim();
+      saveReplayFn(matchId, val);
+      fbPatch(tid, matchId, "", { replayUrl: val });
+      document.getElementById("bcsSaveReplayBtn").textContent = "✓ Saved";
+      setTimeout(function () { var b = document.getElementById("bcsSaveReplayBtn"); if (b) b.textContent = "Save"; }, 1800);
+    };
+  }
+
+  /* ---------- Phone Camera Broadcaster Mode (?stream=1&tid=...&mid=...) ---------- */
+  function initBroadcasterIfRequested() {
+    var params = new URLSearchParams(window.location.search);
+    if (params.get("stream") !== "1") return false;
+    var tid = params.get("tid") || "tr_mdl";
+    var mid = params.get("mid") || "";
+    var cloud = params.get("cloud") || "";
+    if (cloud) {
+      window.CRIC_CLOUD_URL = cloud.replace(/\/+$/, "");
+      try { localStorage.setItem("criclive_cloud_url", window.CRIC_CLOUD_URL); } catch (e) {}
+    }
+
+    document.body.innerHTML =
+      '<div class="bc-cam-shell">' +
+      '<video id="bcCamVideo" class="bc-cam-video" autoplay muted playsinline></video>' +
+      '<div class="bc-cam-top">' +
+      '<div class="bc-topbar-left"><span class="bc-live-dot is-wait" id="bcCamStatus">● READY</span><span id="bcCamViewerCount" style="font-size:12px;color:#fff;font-weight:700;">0 viewers</span></div>' +
+      '<div class="bc-cam-controls">' +
+      '<button class="bc-icon-btn" id="bcFlipBtn" type="button">🔄 Flip</button>' +
+      '<button class="bc-icon-btn" id="bcMuteBtn" type="button">🎤 Mic On</button>' +
+      '<button class="bc-icon-btn is-start" id="bcGoLiveBtn" type="button">● Go Live</button>' +
+      "</div></div>" +
+      '<div id="bcCamOverlay" class="bc-overlay-mount"></div>' +
+      '<div id="bcCamDownloadBar" class="bc-download-bar hidden">' +
+      '<span>Match recording ready!</span>' +
+      '<a id="bcCamDownloadLink" class="btn btn-primary btn-sm" download="criclive-match.webm">⬇ Save Full Match Video</a>' +
+      "</div></div>";
+
+    var camVideo = document.getElementById("bcCamVideo");
+    var statusEl = document.getElementById("bcCamStatus");
+    var viewerCountEl = document.getElementById("bcCamViewerCount");
+    var goLiveBtn = document.getElementById("bcGoLiveBtn");
+    var flipBtn = document.getElementById("bcFlipBtn");
+    var muteBtn = document.getElementById("bcMuteBtn");
+    var overlayEl = document.getElementById("bcCamOverlay");
+    var dlBar = document.getElementById("bcCamDownloadBar");
+    var dlLink = document.getElementById("bcCamDownloadLink");
+
+    var state = null;
+    var facing = "environment";
+    var stream = null;
+    var isLive = false;
+    var muted = false;
+    var sessionId = null;
+    var recorder = null;
+    var chunks = [];
+    var peers = {};
+    var pollTimer = null;
+
+    function refreshScoreOverlay() {
+      var base = getCloudBaseUrl();
+      if (!base) return;
+      fetch(base + "/tournaments/" + encodeURIComponent(tid) + ".json")
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (tr) {
+          if (!tr) return;
+          state = tr;
+          var match = (tr.matches || []).find(function (m) { return m.id === mid; });
+          if (match) overlayEl.innerHTML = buildScoreOverlayHtml(match, tr);
+        }).catch(function () {});
+    }
+
+    function openCamera() {
+      if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+      return navigator.mediaDevices.getUserMedia({
+        video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: true
+      }).then(function (s) {
+        stream = s;
+        camVideo.srcObject = s;
+        s.getAudioTracks().forEach(function (t) { t.enabled = !muted; });
+        Object.keys(peers).forEach(function (vid) {
+          var pc = peers[vid].pc;
+          var senders = pc.getSenders();
+          s.getTracks().forEach(function (tr) {
+            var found = senders.find(function (sd) { return sd.track && sd.track.kind === tr.kind; });
+            if (found) found.replaceTrack(tr);
+          });
+        });
+      }).catch(function (err) {
+        alert("Camera access error: " + (err && err.message ? err.message : err));
+      });
+    }
+
+    function handleViewers() {
+      if (!isLive || !stream) return;
+      fbGet(tid, mid, "viewers").then(function (viewers) {
+        if (!viewers) { viewerCountEl.textContent = "0 viewers"; return; }
+        var ids = Object.keys(viewers);
+        viewerCountEl.textContent = ids.length + " viewer" + (ids.length === 1 ? "" : "s");
+        ids.forEach(function (vid) {
+          var vNode = viewers[vid];
+          if (!vNode || vNode.sessionId !== sessionId) return;
+          if (!peers[vid]) {
+            var pc = new RTCPeerConnection(ICE_CONFIG);
+            peers[vid] = { pc: pc, answered: false, iceSent: 0, iceAdded: {} };
+            stream.getTracks().forEach(function (tr) { pc.addTrack(tr, stream); });
+            pc.onicecandidate = function (ev) {
+              if (ev.candidate) {
+                fbPut(tid, mid, "viewers/" + vid + "/broadcasterIce/" + (peers[vid].iceSent++), ev.candidate.toJSON());
+              }
+            };
+            pc.createOffer()
+              .then(function (off) { return pc.setLocalDescription(off).then(function () { return off; }); })
+              .then(function (off) {
+                return fbPatch(tid, mid, "viewers/" + vid, { offer: { type: off.type, sdp: off.sdp } });
+              }).catch(function () {});
+          }
+          var pObj = peers[vid];
+          if (vNode.answer && !pObj.answered) {
+            pObj.answered = true;
+            pObj.pc.setRemoteDescription(new RTCSessionDescription(vNode.answer)).catch(function () {});
+          }
+          if (vNode.viewerIce && pObj.pc.remoteDescription) {
+            Object.keys(vNode.viewerIce).forEach(function (k) {
+              if (pObj.iceAdded[k]) return;
+              pObj.iceAdded[k] = true;
+              pObj.pc.addIceCandidate(new RTCIceCandidate(vNode.viewerIce[k])).catch(function () {});
+            });
+          }
+        });
+      });
+    }
+
+    function startLive() {
+      if (!stream) { openCamera().then(startLive); return; }
+      sessionId = "s_" + Date.now();
+      isLive = true;
+      peers = {};
+      chunks = [];
+      dlBar.classList.add("hidden");
+      goLiveBtn.textContent = "■ Stop & Save";
+      goLiveBtn.className = "bc-icon-btn is-stop";
+      statusEl.textContent = "● LIVE";
+      statusEl.className = "bc-live-dot is-live";
+
+      try {
+        recorder = new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus") ? "video/webm;codecs=vp8,opus" : "video/webm" });
+        recorder.ondataavailable = function (e) { if (e.data && e.data.size > 0) chunks.push(e.data); };
+        recorder.onstop = function () {
+          if (chunks.length) {
+            var blob = new Blob(chunks, { type: "video/webm" });
+            dlLink.href = URL.createObjectURL(blob);
+            dlLink.download = "criclive-" + mid + ".webm";
+            dlBar.classList.remove("hidden");
+          }
+        };
+        recorder.start(2000);
+      } catch (e) {}
+
+      fbPut(tid, mid, "", { status: "live", sessionId: sessionId, startedAt: Date.now() });
+      pollTimer = setInterval(handleViewers, 1500);
+    }
+
+    function stopLive() {
+      isLive = false;
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      if (recorder && recorder.state !== "inactive") { try { recorder.stop(); } catch (e) {} }
+      Object.keys(peers).forEach(function (k) { try { peers[k].pc.close(); } catch (e) {} });
+      peers = {};
+      goLiveBtn.textContent = "● Go Live";
+      goLiveBtn.className = "bc-icon-btn is-start";
+      statusEl.textContent = "● ENDED";
+      statusEl.className = "bc-live-dot is-wait";
+      fbPatch(tid, mid, "", { status: "ended", endedAt: Date.now() });
+    }
+
+    goLiveBtn.onclick = function () { if (isLive) stopLive(); else startLive(); };
+    flipBtn.onclick = function () { facing = facing === "environment" ? "user" : "environment"; openCamera(); };
+    muteBtn.onclick = function () {
+      muted = !muted;
+      if (stream) stream.getAudioTracks().forEach(function (t) { t.enabled = !muted; });
+      muteBtn.textContent = muted ? "🔇 Muted" : "🎤 Mic On";
+    };
+
+    openCamera();
+    refreshScoreOverlay();
+    setInterval(refreshScoreOverlay, 2500);
+    return true;
+  }
+
+  window.CricStream = {
+    openViewerModal: openViewerModal,
+    openAdminStreamModal: openAdminStreamModal,
+    initBroadcasterIfRequested: initBroadcasterIfRequested,
+    buildScoreOverlayHtml: buildScoreOverlayHtml,
+    buildVsScreenHtml: buildVsScreenHtml
+  };
+})();
